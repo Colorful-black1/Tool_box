@@ -1064,7 +1064,8 @@
   --dur-view: 260ms;
   --panel-border: rgba(var(--accent-rgb), 0.16);
   --panel-border-hover: rgba(var(--accent-rgb), 0.3);
-  --panel-shadow: 0 12px 32px rgba(var(--backdrop-rgb), 0.16);
+  /* 内容面板只保留描边，不做悬浮阴影；弹窗、抽屉等浮层继续使用 --overlay-shadow */
+  --panel-shadow: none;
   --control-bg: rgba(var(--neutral-rgb), 0.04);
   --control-bg-hover: rgba(var(--accent-rgb), 0.08);
   --focus-ring: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
@@ -1665,6 +1666,12 @@ textarea,
   border-radius: 14px;
   box-shadow: var(--panel-shadow);
   backdrop-filter: blur(16px) saturate(115%);
+}
+
+/* .glass 的浮层实例仍需层次，避免被内容面板的 --panel-shadow: none 压平 */
+.glass.command-editor,
+.glass.usage-sheet {
+  box-shadow: var(--overlay-shadow);
 }
 
 .sec-head {
@@ -11946,9 +11953,7 @@ input[type='range']:hover:not(:disabled)::-webkit-slider-thumb {
 .ext-metric {
   position: relative;
   overflow: hidden;
-  transition:
-    border-color var(--dur-hover) var(--ease-out),
-    box-shadow var(--dur-hover) var(--ease-out);
+  transition: border-color var(--dur-hover) var(--ease-out);
 }
 
 .agent-usage-metric::before,
@@ -11966,7 +11971,6 @@ input[type='range']:hover:not(:disabled)::-webkit-slider-thumb {
 .agent-usage-metric:hover,
 .ext-metric:hover {
   border-color: var(--panel-border-hover);
-  box-shadow: 0 14px 34px rgba(var(--backdrop-rgb), 0.2);
 }
 
 .agent-usage-metric strong,
