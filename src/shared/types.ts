@@ -1105,3 +1105,32 @@ export interface ShortcutSetResult {
   /** 当前生效的配置（失败时是原来的那一份） */
   config: ShortcutConfig
 }
+
+// ============ 开机自启 ============
+
+/**
+ * 开机自启状态。
+ *
+ * 系统启动项是唯一真相源：用户在任务管理器或系统设置里禁用后，
+ * 这里要能如实反映，而不是继续显示本地保存的偏好。
+ */
+export interface AutoStartState {
+  /** 仅 Windows 打包版为 true；开发模式与非 Windows 为 false */
+  supported: boolean
+  /** 系统启动项是否已注册 */
+  enabled: boolean
+  /** 已注册但被任务管理器 / 系统设置禁用 */
+  blocked: boolean
+  /** 不可用或读取失败时的用户可读原因 */
+  reason?: string
+}
+
+/** 修改开机自启的结果 */
+export interface AutoStartSetResult {
+  /** 是否设置成功 */
+  ok: boolean
+  /** 修改后重新读取到的实际状态（失败时保持原状） */
+  state: AutoStartState
+  /** 失败原因，成功时为空 */
+  error?: string
+}

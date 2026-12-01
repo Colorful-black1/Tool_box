@@ -418,6 +418,22 @@ module.exports = function createFixture() {
           }
         },
         getShortcut: async () => ({ enabled: false, accelerator: 'Control+Shift+Space' }),
+        getAutoStart: async () => ({
+          supported: false,
+          enabled: false,
+          blocked: false,
+          reason: '开发模式下不可用，请在安装版中设置'
+        }),
+        setAutoStart: async () => ({
+          ok: false,
+          error: '开发模式下不可用，请在安装版中设置',
+          state: {
+            supported: false,
+            enabled: false,
+            blocked: false,
+            reason: '开发模式下不可用，请在安装版中设置'
+          }
+        }),
         copyText: async (text) => {
           copied = text
         }

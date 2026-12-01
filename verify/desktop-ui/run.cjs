@@ -10,6 +10,7 @@ const path = require('node:path')
 const { _electron } = require('playwright')
 const verifyThemes = require('./themes.cjs')
 const verifyUiControls = require('./ui-controls.cjs')
+const verifyAutoStart = require('./auto-start.cjs')
 const verifyChatTools = require('./chat-tools.cjs')
 const verifyOpenCode = require('./opencode.cjs')
 const verifyCodingAgents = require('./coding-agents.cjs')
@@ -131,6 +132,12 @@ async function main() {
       await verifyUiControls({ page, app, check, capture })
       assert.deepEqual(errors, [])
       process.stdout.write(`桌面控件验收通过 ${passed.length} 项，页面异常 0 项\n`)
+      return
+    }
+    if (process.argv.includes('--auto-start-only')) {
+      await verifyAutoStart({ page, app, check, capture })
+      assert.deepEqual(errors, [])
+      process.stdout.write(`开机自启验收通过 ${passed.length} 项，页面异常 0 项\n`)
       return
     }
     if (process.argv.includes('--tool-expansion-only')) {
@@ -604,6 +611,7 @@ async function main() {
       )
         await fs.rm(agentProfile, { recursive: true, force: true })
     }
+    await verifyAutoStart({ page, app, check, capture })
     await verifyThemes({ page, app, check, capture })
     await check('重启 Electron 后恢复主题和动效设置', async () => {
       await app.close()

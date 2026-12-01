@@ -66,7 +66,7 @@ const PAGE_META: Record<AppView, { title: string; subtitle: string }> = {
   'settings-memory': { title: 'AI 记忆', subtitle: 'SETTINGS · 可审核的长期记忆' },
   'settings-data': { title: '数据与备份', subtitle: 'SETTINGS · 本机快照与恢复' },
   'settings-skills': { title: '技能路径', subtitle: 'SETTINGS · 扩展扫描目录' },
-  'settings-desktop': { title: '桌面与关于', subtitle: 'SETTINGS · 快捷键与版本信息' }
+  'settings-desktop': { title: '桌面与关于', subtitle: 'SETTINGS · 自启、快捷键与版本信息' }
 }
 
 /** 设置页拆成独立子页，左侧导航与页面内容一一对应。 */

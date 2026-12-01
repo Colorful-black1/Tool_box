@@ -168,7 +168,9 @@ export const IPC = {
   backupExport: 'backup:export',
   backupRestore: 'backup:restore',
   systemShortcutGet: 'system:shortcut:get',
-  systemShortcutSet: 'system:shortcut:set'
+  systemShortcutSet: 'system:shortcut:set',
+  systemAutoStartGet: 'system:auto-start:get',
+  systemAutoStartSet: 'system:auto-start:set'
 } as const
 
 export const CHAT_EVENT = {

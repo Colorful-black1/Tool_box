@@ -8,6 +8,7 @@ import type {
   AiProfileInput,
   AiProfileView,
   AiProviderId,
+  AutoStartState,
   ShortcutConfig
 } from '@shared/types'
 import { DEFAULT_SHORTCUT_CONFIG, SHORTCUT_ACCELERATORS } from '@shared/types'
@@ -699,11 +700,14 @@ function ModelSettings({ settings }: ModelSettingsProps): JSX.Element {
   )
 }
 
-/** 桌面端快捷键与版本信息；两者同属「桌面与关于」子页。 */
+/** 桌面端自启、快捷键与版本信息；三者同属「桌面与关于」子页。 */
 function DesktopSettings(): JSX.Element {
   const appInfo = useAppStore((state) => state.appInfo)
   const [shortcut, setShortcut] = useState<ShortcutConfig>({ ...DEFAULT_SHORTCUT_CONFIG })
   const [shortcutError, setShortcutError] = useState('')
+  const [autoStart, setAutoStart] = useState<AutoStartState | null>(null)
+  const [autoStartError, setAutoStartError] = useState('')
+  const [autoStartSaving, setAutoStartSaving] = useState(false)
 
   // 读一次全局快捷键配置（主进程持有真正的注册状态）
   useEffect(() => {
@@ -713,6 +717,22 @@ function DesktopSettings(): JSX.Element {
       .then(setShortcut)
       .catch(() => {
         // 读不到就保持默认值，不打扰用户
+      })
+  }, [])
+
+  // 开机自启以系统启动项为准；读不到时按不可用展示，避免一直停在“读取中”
+  useEffect(() => {
+    if (!window.toolbox) return
+    void window.toolbox.system
+      .getAutoStart()
+      .then(setAutoStart)
+      .catch(() => {
+        setAutoStart({
+          supported: false,
+          enabled: false,
+          blocked: false,
+          reason: '无法读取系统启动项'
+        })
       })
   }, [])
 
@@ -729,6 +749,34 @@ function DesktopSettings(): JSX.Element {
     }
   }
 
+  /** 切换开机自启：以主进程回读的系统状态为准，失败时回滚并提示 */
+  const applyAutoStart = async (): Promise<void> => {
+    if (!window.toolbox || !autoStart?.supported || autoStartSaving) return
+    setAutoStartSaving(true)
+    setAutoStartError('')
+    try {
+      const result = await window.toolbox.system.setAutoStart(!autoStart.enabled)
+      setAutoStart(result.state)
+      if (!result.ok) setAutoStartError(result.error ?? '设置失败')
+    } catch (error) {
+      setAutoStartError(errorText(error, '设置失败'))
+    } finally {
+      setAutoStartSaving(false)
+    }
+  }
+
+  const autoStartHint = !autoStart
+    ? '正在读取系统启动项…'
+    : !autoStart.supported
+      ? (autoStart.reason ?? '当前环境不支持开机自启')
+      : autoStartError
+        ? autoStartError
+        : autoStart.reason
+          ? autoStart.reason
+          : autoStart.blocked
+            ? '已加入启动项，但被系统禁用；请在「任务管理器 → 启动应用」中重新启用。'
+            : '登录 Windows 后自动打开百宝箱。'
+
   return (
     <>
       <section className="glass settings-card" aria-label="桌面端设置">
@@ -737,6 +785,27 @@ function DesktopSettings(): JSX.Element {
         </div>
 
         <div className="settings-extra">
+          <span className="field-label">开机自启 · AUTO START</span>
+          <div className="settings-shortcut-row">
+            <button
+              type="button"
+              className={`toggle-switch${autoStart?.enabled ? ' on' : ''}`}
+              role="switch"
+              aria-checked={autoStart?.enabled === true}
+              aria-label="开机自启"
+              disabled={!autoStart?.supported || autoStartSaving}
+              onClick={() => void applyAutoStart()}
+            >
+              <span />
+            </button>
+            <span
+              className={`field-hint${autoStartError ? ' warn' : ''}`}
+              role={autoStartError ? 'alert' : 'status'}
+            >
+              {autoStartHint}
+            </span>
+          </div>
+
           <span className="field-label">全局快捷键 · SHORTCUT</span>
           <div className="settings-shortcut-row">
             <button

@@ -22,6 +22,8 @@ import type {
   AiModelListResult,
   AiProfileInput,
   AppInfo,
+  AutoStartSetResult,
+  AutoStartState,
   BookGroup,
   BookSummary,
   Bookmark,
@@ -413,5 +415,9 @@ export interface ToolboxBridge {
     getShortcut(): Promise<ShortcutConfig>
     /** 修改全局快捷键配置（会立刻生效） */
     setShortcut(config: ShortcutConfig): Promise<ShortcutSetResult>
+    /** 读取系统开机自启状态；系统启动项是唯一真相源 */
+    getAutoStart(): Promise<AutoStartState>
+    /** 修改开机自启；返回操作系统确认后的实际状态 */
+    setAutoStart(enabled: boolean): Promise<AutoStartSetResult>
   }
 }

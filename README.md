@@ -27,6 +27,7 @@
 | 开发者工具 | JSON、差异比较、数据脱敏、Java 日志、MyBatis SQL 还原、Cron、JWT / 证书、时区、编码哈希等成套本机工具，外加命令速查 |
 | 编程 Agent | OpenCode / Codex / Claude Code / Claude Desktop / DeepSeek Harness 统一工作台：会话切换、审批、停止、消息转用、加密草稿 |
 | Token 统计 | 直接读取 14 类本机 Agent 的用量记录，按周期 / 项目 / 模型筛选并导出 CSV，无需连接 Agent |
+| 桌面集成 | 安装版可设置开机自启；全局快捷键唤回窗口；关窗后驻留系统托盘并照常提醒待办 |
 | AI 情报 | GitHub 开源热榜（含搜索兜底）与 AI 模型世界（models.dev + Epoch AI，含 ECI × 价格前沿；可切换 Artificial Analysis 智能榜与智能 × 成本前沿；Agent 榜按来源展示 Agent × 模型排行） |
 | 技能与 MCP | 只读盘点本机技能（默认 5 类来源，可配置额外路径）与各 Agent 的 MCP 配置，在线搜索 skills.sh 与官方 MCP Registry，给出可复制的安装命令 |
 | 全局搜索 | `Ctrl+K` 命令面板：跨模块搜数据、直接执行命令、跳转页面 |

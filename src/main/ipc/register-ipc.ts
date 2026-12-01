@@ -21,6 +21,8 @@ import { parsePasswordText } from '../services/library/password-text-parser'
 import { PasswordAiService } from '../services/password/password-ai-service'
 import type { SettingsService } from '../services/settings/settings-service'
 import type { ShortcutManager } from '../shortcuts'
+import { readAutoStart, setAutoStart } from '../auto-start'
+import type { AutoStartAdapter } from '../auto-start'
 import type { OpenCodeService } from '../services/opencode/opencode-service'
 import { registerOpenCodeIpc } from './opencode-ipc'
 import { registerCodingAgentsIpc } from './coding-agents-ipc'
@@ -64,6 +66,7 @@ import {
   optionalModelName,
   optionalString,
   optionalStringArray,
+  requireBoolean,
   requireEnum,
   requireNonNegativeInt,
   requireRatio,
@@ -596,6 +599,20 @@ export function registerIpcHandlers(dependencies: IpcDependencies): void {
       enabled: body.enabled === true,
       accelerator: requireString(body.accelerator, '快捷键组合', { maxLength: 40 })
     })
+  })
+
+  // ---------- 开机自启 ----------
+  const autoStartAdapter: AutoStartAdapter = {
+    platform: process.platform,
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    read: (options) => app.getLoginItemSettings(options),
+    write: (settings) => app.setLoginItemSettings(settings)
+  }
+  ipcMain.handle(IPC.systemAutoStartGet, () => readAutoStart(autoStartAdapter))
+  ipcMain.handle(IPC.systemAutoStartSet, (_event, input: unknown) => {
+    const body = assertObject(input, '开机自启设置')
+    return setAutoStart(autoStartAdapter, requireBoolean(body.enabled, '开机自启状态'))
   })
 
   void assetsDir

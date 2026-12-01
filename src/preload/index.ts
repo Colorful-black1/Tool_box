@@ -328,7 +328,10 @@ const bridge: ToolboxBridge = {
     },
     getShortcut: () => ipcRenderer.invoke(IPC.systemShortcutGet),
     setShortcut: (config: ShortcutConfig) =>
-      ipcRenderer.invoke(IPC.systemShortcutSet, config)
+      ipcRenderer.invoke(IPC.systemShortcutSet, config),
+    getAutoStart: () => ipcRenderer.invoke(IPC.systemAutoStartGet),
+    setAutoStart: (enabled: boolean) =>
+      ipcRenderer.invoke(IPC.systemAutoStartSet, { enabled })
   }
 }
 
