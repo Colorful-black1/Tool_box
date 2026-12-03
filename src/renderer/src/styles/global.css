@@ -137,6 +137,7 @@
   flex-wrap: wrap;
 }
 .agent-usage-heading {
+  position: relative;
   justify-content: space-between;
 }
 .agent-usage-heading h2 {
@@ -146,6 +147,38 @@
 }
 .agent-usage-heading p {
   margin: 0;
+}
+
+/* 刷新期间的扫光条：绝对定位在标题区底部，不占布局高度。 */
+.agent-usage-progress {
+  position: absolute;
+  right: 0;
+  bottom: -10px;
+  left: 0;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(var(--accent-rgb), 0.12);
+  pointer-events: none;
+}
+
+.agent-usage-progress::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  animation: agent-usage-progress 1.2s var(--ease-out) infinite;
+}
+
+@keyframes agent-usage-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
 }
 .agent-usage-filters {
   padding: 14px;
@@ -12128,6 +12161,12 @@ input[type='range']:hover:not(:disabled)::-webkit-slider-thumb {
   .trending-skeleton,
   .typing-dots i {
     animation: none;
+  }
+
+  .agent-usage-progress::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.55;
   }
 
   .typing-dots i {

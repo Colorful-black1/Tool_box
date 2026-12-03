@@ -17,7 +17,7 @@ module.exports = async function verifyAgentUsage({ page, app, check, capture }) 
   const beforeFirstEntry = await page.evaluate(() => window.uiVerification.usageCalls().length)
   await open()
   await page.locator('.agent-usage-ledger tbody tr').first().waitFor()
-  await check('首次进入强制增量刷新，不直接复用上次会话缓存', async () => {
+  await check('首次进入强制刷新本地记录', async () => {
     const calls = await page.evaluate(
       (count) => window.uiVerification.usageCalls().slice(count),
       beforeFirstEntry
@@ -40,6 +40,27 @@ module.exports = async function verifyAgentUsage({ page, app, check, capture }) 
     assert.equal(await page.getByText(/费用估算|价格配置/).count(), 0)
     assert.equal(await page.locator('.agent-usage-chart-column').count(), 3)
     assert.equal(await page.locator('.agent-usage-rank-row').count(), 2)
+  })
+  await check('重新进入先显示上次结果，刷新期间有进度提示', async () => {
+    await page.getByRole('button', { name: '对话', exact: true }).click()
+    assert.equal(await page.locator('.agent-usage-page').count(), 0)
+    await page.evaluate(() => window.uiVerification.usageDelay(5000))
+    await open()
+    await page.locator('.agent-usage-page').waitFor()
+    const progress = page.getByRole('progressbar', { name: '正在读取本地用量' })
+    await progress.waitFor()
+    assert.equal(await page.locator('.agent-usage-loading').count(), 0)
+    assert.equal(await page.locator('.agent-usage-metric').count(), 7)
+    assert.equal(await page.locator('.agent-usage-ledger').getAttribute('aria-busy'), 'true')
+    assert.match(
+      await page.locator('.agent-usage-actions .field-hint').first().innerText(),
+      /上次更新于 .*正在刷新/
+    )
+    await capture('agent-usage-refreshing')
+    await idle()
+    assert.equal(await page.locator('.agent-usage-ledger').getAttribute('aria-busy'), 'false')
+    await page.evaluate(() => window.uiVerification.usageDelay(0))
+    await progress.waitFor({ state: 'detached' })
   })
   await check('趋势范围、排行筛选与明细排序可操作', async () => {
     const range = page.getByRole('button', { name: '7 天', exact: true })
@@ -143,6 +164,10 @@ module.exports = async function verifyAgentUsage({ page, app, check, capture }) 
     ['paper', '晨光纸白']
   ]) {
     await check(`${label}：双尺寸布局、日期与菜单边界`, async () => {
+      // 上一轮结束在 1024 宽，侧栏会自动收起；先恢复宽窗，设置分组入口才会渲染。
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setContentSize(1280, 820)
+      )
       await openSettings(page, '外观与主题')
       await page.getByRole('button', { name: label, exact: true }).click()
       await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme)

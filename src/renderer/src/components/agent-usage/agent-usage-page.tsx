@@ -28,6 +28,7 @@ import {
   saveUsagePrefs
 } from '../../lib/usage-prefs'
 import type { UsagePeriod, UsagePrefs, UsageRefreshInterval } from '../../lib/usage-prefs'
+import { readUsageReportCache, writeUsageReportCache } from '../../lib/usage-report-cache'
 import { useAppStore } from '../../stores/app-store'
 
 const EXPORT_LIMIT = 50_000
@@ -57,7 +58,7 @@ export function AgentUsagePage(): JSX.Element {
     if (initial?.desc !== undefined) base.desc = initial.desc
     return base
   })
-  const [report, setReport] = useState<UsageReport | null>(null)
+  const [report, setReport] = useState<UsageReport | null>(() => readUsageReportCache(query))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sourcesOpen, setSourcesOpen] = useState(false)
@@ -93,12 +94,14 @@ export function AgentUsagePage(): JSX.Element {
       return
     }
     const ticket = generation.current
+    const requestQuery = { ...queryRef.current }
     loading.current = true
     setBusy(true)
     try {
-      const next = await bridge.query({ ...queryRef.current, refresh })
+      const next = await bridge.query({ ...requestQuery, refresh })
       if (ticket === generation.current) {
         setReport(next)
+        writeUsageReportCache(requestQuery, next)
         hasReport.current = true
         setError('')
       }
@@ -313,9 +316,16 @@ export function AgentUsagePage(): JSX.Element {
   const sourceIssues = (report?.sources ?? []).filter(
     (source) => source.status === 'partial' || source.status === 'error'
   ).length
+  const updatedLabel = report
+    ? new Date(report.scannedAt).toLocaleTimeString('zh-CN')
+    : ''
 
   return (
-    <section className="agent-usage-page view-enter" aria-label="Agent Token 统计">
+    <section
+      className="agent-usage-page view-enter"
+      aria-label="Agent Token 统计"
+      aria-busy={busy}
+    >
       <header className="agent-usage-heading">
         <div>
           <h2>Token 用量</h2>
@@ -324,9 +334,11 @@ export function AgentUsagePage(): JSX.Element {
         <div className="agent-usage-actions">
           <span className="field-hint" role="status">
             {busy
-              ? '正在读取本地记录…'
+              ? report
+                ? `上次更新于 ${updatedLabel} · 正在刷新…`
+                : '正在扫描本地记录，首次可能稍慢…'
               : report
-                ? `更新于 ${new Date(report.scannedAt).toLocaleTimeString('zh-CN')}`
+                ? `更新于 ${updatedLabel}`
                 : '等待扫描'}
           </span>
           <button
@@ -368,6 +380,14 @@ export function AgentUsagePage(): JSX.Element {
             刷新
           </button>
         </div>
+        {busy ? (
+          <span
+            className="agent-usage-progress"
+            role="progressbar"
+            aria-label="正在读取本地用量"
+            aria-valuetext={report ? '正在刷新，当前显示上次统计' : '正在首次扫描本地用量'}
+          />
+        ) : null}
       </header>
       {error ? (
         <div className="status-banner" role="alert">
