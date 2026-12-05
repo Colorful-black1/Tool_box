@@ -11,6 +11,7 @@ import type {
 } from '@shared/agent-usage'
 import { usageCsv } from '@shared/usage-format'
 import { Dropdown } from '../dropdown'
+import { RefreshProgress } from '../refresh-progress'
 import { AgentMark } from '../agent-identity'
 import { RefreshIcon } from '../icons'
 import { UsageKpis } from './usage-kpis'
@@ -377,14 +378,11 @@ export function AgentUsagePage(): JSX.Element {
             刷新
           </button>
         </div>
-        {busy ? (
-          <span
-            className="agent-usage-progress"
-            role="progressbar"
-            aria-label="正在读取本地用量"
-            aria-valuetext={report ? '正在刷新，当前显示上次统计' : '正在首次扫描本地用量'}
-          />
-        ) : null}
+        <RefreshProgress
+          active={busy}
+          label="正在读取本地用量"
+          valuetext={report ? '正在刷新，当前显示上次统计' : '正在首次扫描本地用量'}
+        />
       </header>
       {error ? (
         <div className="status-banner" role="alert">

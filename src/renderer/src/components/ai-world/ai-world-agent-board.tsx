@@ -9,6 +9,7 @@ import type {
 } from '@shared/ai-agent-arena'
 import { Dropdown } from '../dropdown'
 import { RefreshIcon, SearchIcon } from '../icons'
+import { RefreshProgress } from '../refresh-progress'
 import { useAiAgentArenaStore } from '../../stores/ai-agent-arena-store'
 import {
   formatAgentDate,
@@ -164,6 +165,11 @@ export function AiWorldAgentBoard({ onOpenSource }: AiWorldAgentBoardProps): JSX
             数据来源
           </button>
         </div>
+        <RefreshProgress
+          active={refreshing}
+          label="正在刷新 Agent 排行"
+          valuetext={result ? '当前显示上次快照' : '正在首次加载快照'}
+        />
       </section>
 
       {error ? (

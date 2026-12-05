@@ -144,8 +144,8 @@
   margin: 0;
 }
 
-/* 刷新期间的扫光条：绝对定位在标题区底部，不占布局高度。 */
-.agent-usage-progress {
+/* 刷新期间的扫光条：绝对定位在标题区 / 面板底部，不占布局高度。 */
+.refresh-progress {
   position: absolute;
   right: 0;
   bottom: -10px;
@@ -157,17 +157,17 @@
   pointer-events: none;
 }
 
-.agent-usage-progress::after {
+.refresh-progress::after {
   content: '';
   position: absolute;
   inset-block: 0;
   width: 40%;
   border-radius: inherit;
   background: linear-gradient(90deg, transparent, var(--gold), transparent);
-  animation: agent-usage-progress 1.2s var(--ease-out) infinite;
+  animation: refresh-progress 1.2s var(--ease-out) infinite;
 }
 
-@keyframes agent-usage-progress {
+@keyframes refresh-progress {
   from {
     transform: translateX(-100%);
   }
@@ -9833,6 +9833,7 @@ input[type='range']:hover:not(:disabled)::-webkit-slider-thumb {
 }
 
 .ai-world-hero {
+  position: relative;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -12158,7 +12159,7 @@ input[type='range']:hover:not(:disabled)::-webkit-slider-thumb {
     animation: none;
   }
 
-  .agent-usage-progress::after {
+  .refresh-progress::after {
     width: 100%;
     animation: none;
     opacity: 0.55;

@@ -8,6 +8,7 @@ import {
 } from '@shared/github-trending'
 import { Dropdown } from '../dropdown'
 import { RefreshIcon, SearchIcon } from '../icons'
+import { RefreshProgress } from '../refresh-progress'
 import { TRENDING_REFRESH_INTERVALS, saveTrendingPrefs } from '../../lib/trending-prefs'
 import { useTrendingStore } from '../../stores/trending-store'
 import { TrendingCard } from './trending-card'
@@ -110,7 +111,11 @@ export function TrendingPage(): JSX.Element {
             </span>
           ) : null}
           <span className="field-hint">
-            {result ? `更新于 ${formatUpdated(result.fetchedAtMs)}` : '等待加载'}
+            {result
+              ? refreshing
+                ? `更新于 ${formatUpdated(result.fetchedAtMs)} · 正在刷新…`
+                : `更新于 ${formatUpdated(result.fetchedAtMs)}`
+              : '等待加载'}
           </span>
         </div>
       </header>
@@ -181,6 +186,11 @@ export function TrendingPage(): JSX.Element {
             {refreshing ? '刷新中' : '刷新'}
           </button>
         </div>
+        <RefreshProgress
+          active={refreshing}
+          label="正在刷新开源热榜"
+          valuetext={result ? '当前显示上次榜单' : '正在首次加载榜单'}
+        />
       </div>
 
       {error ? (

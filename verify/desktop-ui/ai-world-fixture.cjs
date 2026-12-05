@@ -1,7 +1,9 @@
 /** AI 模型世界的隔离验收桥接：只返回合成快照，不发网络请求。 */
+const { setTimeout } = require('node:timers')
 module.exports = function createAiWorldFixture() {
   const copy = (value) => JSON.parse(JSON.stringify(value))
   let failNext = false
+  let delay = 0
   let openCount = 0
   let openUrls = []
 
@@ -356,6 +358,7 @@ module.exports = function createAiWorldFixture() {
   return {
     bridge: {
       get: async () => {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
         if (failNext) {
           failNext = false
           throw new Error('AI 模型数据更新失败，正在显示上次缓存')
@@ -376,6 +379,9 @@ module.exports = function createAiWorldFixture() {
     controls: {
       failNextAiWorld: () => {
         failNext = true
+      },
+      aiWorldDelay: (value) => {
+        delay = value
       },
       aiWorldOpenCount: () => openCount,
       aiWorldOpenUrls: () => openUrls.slice()

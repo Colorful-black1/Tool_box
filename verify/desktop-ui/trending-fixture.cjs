@@ -1,7 +1,9 @@
 /** 合成热榜桥接：不访问 GitHub，只验证页面、筛选与打开动作。 */
+const { setTimeout } = require('node:timers')
 module.exports = function createTrendingFixture() {
   const calls = []
   const opens = []
+  let delay = 0
 
   const item = (rank, fullName, periodStars) => ({
     rank,
@@ -18,6 +20,7 @@ module.exports = function createTrendingFixture() {
   const bridge = {
     list: async (query) => {
       calls.push(query)
+      if (delay) await new Promise((resolve) => setTimeout(resolve, delay))
       // 模拟没有磁盘缓存：渲染层随后会 force 拉取最新结果。
       if (query.allowStale) return null
       const weekly = query.period === 'weekly'
@@ -40,7 +43,10 @@ module.exports = function createTrendingFixture() {
     bridge,
     controls: {
       trendingCalls: () => calls,
-      trendingOpens: () => opens
+      trendingOpens: () => opens,
+      trendingDelay: (value) => {
+        delay = value
+      }
     }
   }
 }

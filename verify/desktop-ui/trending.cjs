@@ -22,6 +22,20 @@ module.exports = async function verifyTrending({ page, check, capture }) {
     assert.deepEqual(opens, ['meta/astryx'])
   })
 
+  await check('刷新期间显示进度条', async () => {
+    await page.evaluate(() => window.uiVerification.trendingDelay(5000))
+    await page.locator('.trending-refresh').click()
+    const bar = page
+      .locator('.trending-toolbar')
+      .getByRole('progressbar', { name: '正在刷新开源热榜' })
+    await bar.waitFor()
+    assert.equal(await page.locator('.trending-refresh').innerText(), '刷新中')
+    assert.match(await page.locator('.trending-status .field-hint').innerText(), /正在刷新/)
+    await capture('trending-refreshing')
+    await page.evaluate(() => window.uiVerification.trendingDelay(0))
+    await bar.waitFor({ state: 'detached' })
+  })
+
   await check('切换本周后列表与新增文案同步变化', async () => {
     await page.getByRole('tab', { name: '本周' }).click()
     await page.getByText('acme / weekly').waitFor()

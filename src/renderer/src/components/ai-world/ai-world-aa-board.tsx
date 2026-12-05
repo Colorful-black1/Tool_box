@@ -9,6 +9,7 @@ import {
 import type { AiWorldAaModel, AiWorldAaResult } from '@shared/ai-world-aa'
 import { Dropdown } from '../dropdown'
 import { RefreshIcon, SearchIcon } from '../icons'
+import { RefreshProgress } from '../refresh-progress'
 import { useAiWorldAaStore } from '../../stores/ai-world-aa-store'
 import { formatDateTime } from '../../lib/ai-world-format'
 import {
@@ -177,6 +178,11 @@ export function AiWorldAaBoard({
             数据来源
           </button>
         </div>
+        <RefreshProgress
+          active={refreshing}
+          label="正在刷新 AA 模型榜"
+          valuetext={result ? '当前显示上次快照' : '正在首次加载快照'}
+        />
       </section>
 
       {error ? (

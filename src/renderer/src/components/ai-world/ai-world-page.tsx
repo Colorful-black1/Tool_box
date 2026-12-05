@@ -11,6 +11,7 @@ import type {
 import { AI_WORLD_KIND_LABELS, aiWorldKindOf, createAiWorldIndex } from '@shared/ai-model-world'
 import { Dropdown } from '../dropdown'
 import { RefreshIcon, SearchIcon } from '../icons'
+import { RefreshProgress } from '../refresh-progress'
 import { useAiWorldStore } from '../../stores/ai-world-store'
 import {
   formatCount,
@@ -425,6 +426,11 @@ export function AiWorldPage(): JSX.Element {
                 数据来源
               </button>
             </div>
+            <RefreshProgress
+              active={refreshing}
+              label="正在刷新 AI 模型世界"
+              valuetext={result ? '当前显示上次快照' : '正在首次加载快照'}
+            />
           </section>
 
           {result.warning ? (

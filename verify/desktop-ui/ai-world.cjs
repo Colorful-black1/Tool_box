@@ -64,6 +64,18 @@ module.exports = async function verifyAiWorld({ page, app, check, capture }) {
     await page.evaluate(() => document.querySelector('#verify-titlebar')?.remove())
   })
 
+  await check('AI 模型世界刷新期间显示进度条', async () => {
+    await page.evaluate(() => window.uiVerification.aiWorldDelay(5000))
+    const hero = page.locator('.ai-world-hero').first()
+    await hero.getByRole('button', { name: '刷新', exact: true }).click()
+    const bar = hero.getByRole('progressbar', { name: '正在刷新 AI 模型世界' })
+    await bar.waitFor()
+    assert.equal(await hero.getByRole('button', { name: '刷新中…', exact: true }).count(), 1)
+    await capture('ai-world-refreshing')
+    await page.evaluate(() => window.uiVerification.aiWorldDelay(0))
+    await bar.waitFor({ state: 'detached' })
+  })
+
   await check('最新发布显示最近一周模型并按日期倒序', async () => {
     const recent = page.locator('.ai-world-recent')
     await recent.waitFor()
