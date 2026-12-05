@@ -327,10 +327,7 @@ export function AgentUsagePage(): JSX.Element {
       aria-busy={busy}
     >
       <header className="agent-usage-heading">
-        <div>
-          <h2>Token 用量</h2>
-          <p className="field-hint">读取本机历史，无需打开或连接 Agent</p>
-        </div>
+        <p className="field-hint">读取本机历史，无需打开或连接 Agent</p>
         <div className="agent-usage-actions">
           <span className="field-hint" role="status">
             {busy
