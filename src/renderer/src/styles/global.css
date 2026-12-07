@@ -175,6 +175,13 @@
     transform: translateX(350%);
   }
 }
+
+/* 卡片内的刷新进度条贴住卡片底边内侧，不再悬在两张卡片之间。 */
+.trending-toolbar > .refresh-progress,
+.ai-world-hero > .refresh-progress {
+  bottom: 0;
+  border-radius: 0 0 13px 13px;
+}
 .agent-usage-filters {
   padding: 14px;
   position: relative;
@@ -9559,22 +9566,10 @@ input[type='range']:hover:not(:disabled)::-webkit-slider-thumb {
 
 .trending-heading {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
+  justify-content: flex-end;
   gap: 16px;
   flex-wrap: wrap;
-}
-
-.trending-heading h2 {
-  margin: 0 0 6px;
-  color: var(--text-hi);
-  font-family: var(--serif);
-  font-size: 20px;
-  letter-spacing: 2px;
-}
-
-.trending-heading p {
-  margin: 0;
 }
 
 .trending-status {

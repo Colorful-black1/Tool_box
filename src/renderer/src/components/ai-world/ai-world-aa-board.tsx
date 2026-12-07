@@ -166,6 +166,8 @@ export function AiWorldAaBoard({
             type="button"
             className="btn-ghost"
             disabled={refreshing || !configured}
+            aria-keyshortcuts="F5"
+            title="刷新（F5）"
             onClick={() => void refresh(true)}
           >
             <RefreshIcon />

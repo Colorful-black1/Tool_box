@@ -98,12 +98,6 @@ export function TrendingPage(): JSX.Element {
   return (
     <section className="trending-page view-enter" aria-label="GitHub 开源热榜">
       <header className="trending-heading">
-        <div>
-          <h2>最近走红的开源项目</h2>
-          <p className="field-hint">
-            Trending 没有官方 API；页面失败时会自动回退 GitHub 搜索，并标注数据来源
-          </p>
-        </div>
         <div className="trending-status">
           {result ? (
             <span className={`trending-source${result.source === 'search' ? ' search' : ''}`}>

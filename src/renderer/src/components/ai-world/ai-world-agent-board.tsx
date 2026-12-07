@@ -156,6 +156,8 @@ export function AiWorldAgentBoard({ onOpenSource }: AiWorldAgentBoardProps): JSX
             type="button"
             className="btn-ghost"
             disabled={refreshing}
+            aria-keyshortcuts="F5"
+            title="刷新（F5）"
             onClick={() => void refresh(true)}
           >
             <RefreshIcon />

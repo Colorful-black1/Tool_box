@@ -13,6 +13,8 @@ import { Dropdown } from '../dropdown'
 import { RefreshIcon, SearchIcon } from '../icons'
 import { RefreshProgress } from '../refresh-progress'
 import { useAiWorldStore } from '../../stores/ai-world-store'
+import { useAiWorldAaStore } from '../../stores/ai-world-aa-store'
+import { useAiAgentArenaStore } from '../../stores/ai-agent-arena-store'
 import {
   formatCount,
   formatDate,
@@ -239,6 +241,36 @@ export function AiWorldPage(): JSX.Element {
     }
   }, [])
 
+  // F5 刷新当前榜单；快捷键只在 AI 模型世界挂载期间生效。
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (
+        event.key !== 'F5' ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return
+      event.preventDefault()
+      if (event.repeat) return
+      if (mode === 'agents') {
+        void useAiAgentArenaStore.getState().refresh(true)
+        return
+      }
+      if (source === 'aa') {
+        const state = useAiWorldAaStore.getState()
+        if (state.result?.state.configured ?? state.keyStatus.configured)
+          void state.refresh(true)
+        return
+      }
+      void useAiWorldStore.getState().refresh()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [mode, source])
+
   const index = useMemo(() => (result ? createAiWorldIndex(result.snapshot) : null), [result])
 
   useEffect(() => {
@@ -417,6 +449,8 @@ export function AiWorldPage(): JSX.Element {
                 type="button"
                 className="btn-ghost"
                 disabled={refreshing}
+                aria-keyshortcuts="F5"
+                title="刷新（F5）"
                 onClick={() => void refresh()}
               >
                 <RefreshIcon />

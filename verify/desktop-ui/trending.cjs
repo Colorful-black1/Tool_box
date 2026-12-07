@@ -7,6 +7,7 @@ module.exports = async function verifyTrending({ page, check, capture }) {
 
   await check('开源热榜显示字段、来源与操作', async () => {
     await page.locator('.trending-page').waitFor()
+    assert.equal(await page.locator('.trending-heading h2').count(), 0)
     const list = page.locator('.trending-list')
     await list.waitFor()
     const text = await list.innerText()
@@ -29,6 +30,12 @@ module.exports = async function verifyTrending({ page, check, capture }) {
       .locator('.trending-toolbar')
       .getByRole('progressbar', { name: '正在刷新开源热榜' })
     await bar.waitFor()
+    const cardBox = await page.locator('.trending-toolbar').boundingBox()
+    const barBox = await bar.boundingBox()
+    assert.ok(cardBox && barBox)
+    assert.ok(barBox.y >= cardBox.y)
+    assert.ok(barBox.y + barBox.height <= cardBox.y + cardBox.height)
+    assert.ok(barBox.y > cardBox.y + cardBox.height - 8)
     assert.equal(await page.locator('.trending-refresh').innerText(), '刷新中')
     assert.match(await page.locator('.trending-status .field-hint').innerText(), /正在刷新/)
     await capture('trending-refreshing')
