@@ -43,7 +43,7 @@ import { registerTodosIpc } from './todos-ipc'
 import { registerDeveloperCommandsIpc } from './developer-commands-ipc'
 import { registerClipboardIpc } from './clipboard-ipc'
 import { registerFileToolsIpc } from './file-tools-ipc'
-import { registerErrorReportIpc } from './error-report-ipc'
+import { registerTextFileIpc } from './text-file-ipc'
 import { registerBackupIpc } from './backup-ipc'
 import type { TodoService } from '../services/todo-service'
 import type { AgentUsageService } from '../services/agent-usage/usage-service'
@@ -105,7 +105,7 @@ export interface IpcDependencies {
 export function registerIpcHandlers(dependencies: IpcDependencies): void {
   registerClipboardIpc()
   registerFileToolsIpc()
-  registerErrorReportIpc()
+  registerTextFileIpc()
   registerDeveloperCommandsIpc(dependencies.store)
   registerTodosIpc(dependencies.store, dependencies.todos)
   registerAgentUsageIpc(dependencies.usage)

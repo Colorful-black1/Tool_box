@@ -8,7 +8,7 @@ import type { JSX } from 'react'
 
 import { EncodingPanel } from './panels/encoding-panel'
 import { DiffPanel } from './panels/diff-panel'
-import { ErrorReportPanel } from './panels/error-report-panel'
+import { TextFilePanel } from './panels/text-file-panel'
 import { JavaLogPanel } from './panels/java-log-panel'
 import { RedactionPanel } from './panels/redaction-panel'
 import { PromptPanel } from './panels/prompt-panel'
@@ -82,10 +82,10 @@ export const TOOL_GROUPS: ToolGroup[] = [
         render: () => <JavaLogPanel />
       },
       {
-        id: 'error-report',
-        name: '报错快照',
-        description: '粘贴控制台报错，生成 Markdown / TXT 文件并复制文件，直接交给 Agent',
-        render: () => <ErrorReportPanel />
+        id: 'text-file',
+        name: '文本转文件',
+        description: '粘贴任意文本，生成可复制的 Markdown / TXT 文件，直接交给 Agent 或存档',
+        render: () => <TextFilePanel />
       },
       {
         id: 'prompt',

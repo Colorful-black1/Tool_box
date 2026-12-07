@@ -268,7 +268,7 @@ async function verifyDevTools({ page, app, check, capture }) {
         '差异比较',
         '数据脱敏',
         'Java 日志整理',
-        '报错快照',
+        '文本转文件',
         'Prompt 模板库'
       ]) {
         await tool(label)
@@ -293,7 +293,7 @@ async function verifyDevTools({ page, app, check, capture }) {
       '差异比较',
       '数据脱敏',
       'Java 日志整理',
-      '报错快照',
+      '文本转文件',
       'Prompt 模板库'
     ]) {
       await tool(label)

@@ -63,11 +63,8 @@ import { TRENDING_LANGUAGE_VALUES, TRENDING_PERIOD_VALUES } from '../../shared/g
 import type { TrendingQuery } from '../../shared/github-trending'
 import { EXTENSION_SEARCH_MAX_LIMIT, SKILL_SEARCH_MAX_CHARS } from '../../shared/extensions'
 import type { McpSearchInput, SkillSearchInput } from '../../shared/extensions'
-import {
-  ERROR_REPORT_FORMATS,
-  ERROR_REPORT_MAX_FILE_CHARS
-} from '../../shared/error-report'
-import type { ErrorReportCreateInput } from '../../shared/error-report'
+import { TEXT_FILE_FORMATS, TEXT_FILE_MAX_FILE_CHARS } from '../../shared/text-file'
+import type { TextFileCreateInput } from '../../shared/text-file'
 
 /** 新增内存服务入参统一在主进程做类型、数量与长度检查。 */
 export function validateClipboardConfig(value: unknown): ClipboardHistoryConfig {
@@ -510,14 +507,14 @@ export function validatePromptPolishInput(value: unknown): string {
   return requireString(value, '提示词', { maxLength: MAX_PROMPT_BODY })
 }
 
-/** 报错文件正文必须保留原始换行与缩进，不能走会自动 trim 的 requireString。 */
-export function validateErrorReportCreateInput(value: unknown): ErrorReportCreateInput {
-  const input = assertObject(value, '报错文件')
-  const format = requireEnum(input.format, '报错文件格式', ERROR_REPORT_FORMATS)
-  if (typeof input.content !== 'string') throw new Error('报错内容必须是字符串')
-  if (!input.content.trim()) throw new Error('报错内容不能为空')
-  if (input.content.length > ERROR_REPORT_MAX_FILE_CHARS) {
-    throw new Error(`报错内容长度不能超过 ${ERROR_REPORT_MAX_FILE_CHARS} 字符`)
+/** 文本文件正文必须保留原始换行与缩进，不能走会自动 trim 的 requireString。 */
+export function validateTextFileCreateInput(value: unknown): TextFileCreateInput {
+  const input = assertObject(value, '文本文件')
+  const format = requireEnum(input.format, '文本文件格式', TEXT_FILE_FORMATS)
+  if (typeof input.content !== 'string') throw new Error('文本内容必须是字符串')
+  if (!input.content.trim()) throw new Error('文本内容不能为空')
+  if (input.content.length > TEXT_FILE_MAX_FILE_CHARS) {
+    throw new Error(`文本内容长度不能超过 ${TEXT_FILE_MAX_FILE_CHARS} 字符`)
   }
   return { format, content: input.content }
 }

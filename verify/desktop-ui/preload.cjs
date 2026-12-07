@@ -6,9 +6,9 @@ const fixture = require('./fixture.cjs')()
   Object.assign(fixture.controls, aiWorld.controls)
 }
 {
-  const errorReport = require('./error-report-fixture.cjs')()
-  fixture.toolbox.errorReport = errorReport.bridge
-  Object.assign(fixture.controls, errorReport.controls)
+  const textFile = require('./text-file-fixture.cjs')()
+  fixture.toolbox.textFile = textFile.bridge
+  Object.assign(fixture.controls, textFile.controls)
 }
 fixture.toolbox.developerCommands = {
   read: () => ipcRenderer.invoke('developer-commands:read'),

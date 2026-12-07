@@ -2,16 +2,16 @@ import { useMemo, useState } from 'react'
 import type { JSX } from 'react'
 
 import {
-  ERROR_REPORT_FORMATS,
-  ERROR_REPORT_FORMAT_LABELS,
-  ERROR_REPORT_MAX_SCENARIO_CHARS,
-  buildErrorReport
-} from '@shared/error-report'
-import type { ErrorReportFormat } from '@shared/error-report'
+  TEXT_FILE_FORMATS,
+  TEXT_FILE_FORMAT_LABELS,
+  TEXT_FILE_MAX_NOTE_CHARS,
+  buildTextFile
+} from '@shared/text-file'
+import type { TextFileFormat } from '@shared/text-file'
 import { CopyButton, Workbench } from '../workbench'
 
-interface GeneratedReport {
-  format: ErrorReportFormat
+interface GeneratedFile {
+  format: TextFileFormat
   fileName: string
   filePath: string
 }
@@ -21,26 +21,26 @@ interface Status {
   text: string
 }
 
-/** 报错快照：粘贴控制台错误，生成固定文件并放进 Windows 文件剪贴板。 */
-export function ErrorReportPanel(): JSX.Element {
+/** 文本转文件：粘贴任意文本，生成固定文件并放进 Windows 文件剪贴板。 */
+export function TextFilePanel(): JSX.Element {
   const [content, setContent] = useState('')
-  const [scenario, setScenario] = useState('')
-  const [format, setFormat] = useState<ErrorReportFormat>('md')
+  const [note, setNote] = useState('')
+  const [format, setFormat] = useState<TextFileFormat>('md')
   const [busy, setBusy] = useState(false)
-  const [generated, setGenerated] = useState<GeneratedReport | null>(null)
+  const [generated, setGenerated] = useState<GeneratedFile | null>(null)
   const [status, setStatus] = useState<Status | null>(null)
 
   const preview = useMemo(() => {
     if (!content.trim()) return { text: '', error: '' }
     try {
-      return { text: buildErrorReport({ format, content, scenario }), error: '' }
+      return { text: buildTextFile({ format, content, note }), error: '' }
     } catch (error) {
       return {
         text: '',
         error: error instanceof Error ? error.message : '生成预览失败'
       }
     }
-  }, [content, format, scenario])
+  }, [content, format, note])
 
   const resetGenerated = (): void => {
     setGenerated(null)
@@ -52,12 +52,12 @@ export function ErrorReportPanel(): JSX.Element {
     resetGenerated()
   }
 
-  const changeScenario = (value: string): void => {
-    setScenario(value)
+  const changeNote = (value: string): void => {
+    setNote(value)
     resetGenerated()
   }
 
-  const changeFormat = (next: ErrorReportFormat): void => {
+  const changeFormat = (next: TextFileFormat): void => {
     if (next === format) return
     setFormat(next)
     resetGenerated()
@@ -65,7 +65,7 @@ export function ErrorReportPanel(): JSX.Element {
 
   const generate = async (): Promise<void> => {
     if (busy || !preview.text || preview.error) return
-    const bridge = window.toolbox?.errorReport
+    const bridge = window.toolbox?.textFile
     if (!bridge) {
       setStatus({ kind: 'error', text: '桌面桥接未就绪，请使用最新桌面应用' })
       return
@@ -89,7 +89,7 @@ export function ErrorReportPanel(): JSX.Element {
     } catch (error) {
       setStatus({
         kind: 'error',
-        text: error instanceof Error ? error.message : '生成报错文件失败，请稍后重试'
+        text: error instanceof Error ? error.message : '生成文本文件失败，请稍后重试'
       })
     } finally {
       setBusy(false)
@@ -98,7 +98,7 @@ export function ErrorReportPanel(): JSX.Element {
 
   const reveal = async (): Promise<void> => {
     if (!generated) return
-    const bridge = window.toolbox?.errorReport
+    const bridge = window.toolbox?.textFile
     if (!bridge) {
       setStatus({ kind: 'error', text: '桌面桥接未就绪，请使用最新桌面应用' })
       return
@@ -117,7 +117,7 @@ export function ErrorReportPanel(): JSX.Element {
     <div className="tool-stack">
       <div className="tool-controls">
         <div className="tool-segment" role="group" aria-label="文件格式">
-          {ERROR_REPORT_FORMATS.map((item) => (
+          {TEXT_FILE_FORMATS.map((item) => (
             <button
               key={item}
               type="button"
@@ -125,7 +125,7 @@ export function ErrorReportPanel(): JSX.Element {
               aria-pressed={item === format}
               onClick={() => changeFormat(item)}
             >
-              {ERROR_REPORT_FORMAT_LABELS[item]}
+              {TEXT_FILE_FORMAT_LABELS[item]}
             </button>
           ))}
         </div>
@@ -133,26 +133,26 @@ export function ErrorReportPanel(): JSX.Element {
       </div>
 
       <label className="tool-path-field">
-        <span className="field-label">场景描述（可选）</span>
+        <span className="field-label">备注（可选）</span>
         <textarea
-          className="field-input field-textarea error-report-scenario"
-          aria-label="场景描述"
-          maxLength={ERROR_REPORT_MAX_SCENARIO_CHARS}
+          className="field-input field-textarea text-file-note"
+          aria-label="备注"
+          maxLength={TEXT_FILE_MAX_NOTE_CHARS}
           rows={2}
-          placeholder="例如：点击保存后，浏览器控制台连续报错"
-          value={scenario}
-          onChange={(event) => changeScenario(event.target.value)}
+          placeholder="例如：给 Agent 的补充说明，或这段文本的来源"
+          value={note}
+          onChange={(event) => changeNote(event.target.value)}
         />
       </label>
 
       <Workbench
-        inputLabel="控制台报错"
+        inputLabel="文本内容"
         outputLabel="文件预览"
         value={content}
         onChange={changeContent}
         output={preview.text}
         error={preview.error}
-        placeholder="粘贴浏览器控制台或终端里的报错信息"
+        placeholder="粘贴任意文本，例如 Prompt、需求说明、日志或报错"
       />
 
       <div className="tool-result-actions">
@@ -184,7 +184,7 @@ export function ErrorReportPanel(): JSX.Element {
           </div>
         ) : null}
         {generated ? (
-          <p className="field-hint error-report-path" title={generated.filePath}>
+          <p className="field-hint text-file-path" title={generated.filePath}>
             {generated.filePath}
           </p>
         ) : null}

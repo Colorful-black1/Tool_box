@@ -3,13 +3,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { ERROR_REPORT_DIR_NAME, errorReportFileName } from '../../shared/error-report'
-import { ErrorReportService } from './error-report'
+import { TEXT_FILE_DIR_NAME, textFileName } from '../../shared/text-file'
+import { TextFileService } from './text-file'
 
 const directories: string[] = []
 
 async function temporaryDirectory(): Promise<string> {
-  const directory = await mkdtemp(join(tmpdir(), 'toolbox-error-report-'))
+  const directory = await mkdtemp(join(tmpdir(), 'toolbox-text-file-'))
   directories.push(directory)
   return directory
 }
@@ -19,15 +19,15 @@ afterEach(async () => {
   directories.length = 0
 })
 
-describe('报错快照文件服务', () => {
+describe('文本转文件服务', () => {
   it('写入固定文件并覆盖上一份，同时把文件交给剪贴板', async () => {
     const directory = await temporaryDirectory()
     const copy = vi.fn(async () => {})
-    const service = new ErrorReportService(directory, copy)
+    const service = new TextFileService(directory, copy)
     const first = await service.create({ format: 'md', content: '# 第一份' })
     expect(first).toEqual({
-      filePath: join(directory, ERROR_REPORT_DIR_NAME, errorReportFileName('md')),
-      fileName: 'error-report.md',
+      filePath: join(directory, TEXT_FILE_DIR_NAME, textFileName('md')),
+      fileName: 'text-file.md',
       copied: true
     })
     expect(await readFile(first.filePath, 'utf8')).toBe('# 第一份')
@@ -40,20 +40,20 @@ describe('报错快照文件服务', () => {
 
   it('剪贴板复制失败时保留文件，并允许后续手动打开', async () => {
     const directory = await temporaryDirectory()
-    const service = new ErrorReportService(directory, async () => {
+    const service = new TextFileService(directory, async () => {
       throw new Error('clipboard busy')
     })
-    const result = await service.create({ format: 'txt', content: '报错内容' })
+    const result = await service.create({ format: 'txt', content: '文本内容' })
     expect(result.copied).toBe(false)
-    expect(await readFile(result.filePath, 'utf8')).toBe('报错内容')
+    expect(await readFile(result.filePath, 'utf8')).toBe('文本内容')
     await expect(service.requirePath('txt')).resolves.toBe(result.filePath)
   })
 
   it('尚未生成时拒绝打开，未知格式不会拼出路径', async () => {
     const directory = await temporaryDirectory()
-    const service = new ErrorReportService(directory, async () => {})
+    const service = new TextFileService(directory, async () => {})
     await expect(service.requirePath('md')).rejects.toThrow('尚未生成')
-    await expect(service.requirePath('log' as 'md')).rejects.toThrow('不支持的报错文件格式')
+    await expect(service.requirePath('log' as 'md')).rejects.toThrow('不支持的文本文件格式')
     await expect(service.create({ format: 'md', content: '   ' })).rejects.toThrow('不能为空')
   })
 })

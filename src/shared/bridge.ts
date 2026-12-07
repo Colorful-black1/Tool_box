@@ -124,10 +124,10 @@ import type {
   AiWorldAaResult
 } from './ai-world-aa'
 import type {
-  ErrorReportCreateInput,
-  ErrorReportCreateResult,
-  ErrorReportFormat
-} from './error-report'
+  TextFileCreateInput,
+  TextFileCreateResult,
+  TextFileFormat
+} from './text-file'
 
 export interface ToolboxBridge {
   backup: {
@@ -269,10 +269,10 @@ export interface ToolboxBridge {
     stopAi(requestId: string): Promise<void>
     onAiOutput(listener: (event: AiOutputEvent) => void): () => void
   }
-  /** 报错快照：文件只落在应用数据目录，渲染层不能指定路径。 */
-  errorReport: {
-    create(input: ErrorReportCreateInput): Promise<ErrorReportCreateResult>
-    reveal(format: ErrorReportFormat): Promise<void>
+  /** 文本转文件：文件只落在应用数据目录，渲染层不能指定路径。 */
+  textFile: {
+    create(input: TextFileCreateInput): Promise<TextFileCreateResult>
+    reveal(format: TextFileFormat): Promise<void>
   }
   opencode: {
     /** 已连接时同步 Desktop 模型可见性；不创建或恢复会话。 */

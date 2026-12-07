@@ -1,5 +1,5 @@
-/** 报错快照的隔离验收桥接：只记录调用，不写文件和系统剪贴板。 */
-module.exports = function createErrorReportFixture() {
+/** 文本转文件的隔离验收桥接：只记录调用，不写文件和系统剪贴板。 */
+module.exports = function createTextFileFixture() {
   const creates = []
   const reveals = []
   let failNext = false
@@ -14,8 +14,8 @@ module.exports = function createErrorReportFixture() {
         }
         const format = input.format === 'txt' ? 'txt' : 'md'
         return {
-          filePath: `C:\\synthetic-user-data\\error-reports\\error-report.${format}`,
-          fileName: `error-report.${format}`,
+          filePath: `C:\\synthetic-user-data\\text-files\\text-file.${format}`,
+          fileName: `text-file.${format}`,
           copied: true
         }
       },
@@ -24,9 +24,9 @@ module.exports = function createErrorReportFixture() {
       }
     },
     controls: {
-      errorReportCreates: () => creates.slice(),
-      errorReportReveals: () => reveals.slice(),
-      failNextErrorReport: () => {
+      textFileCreates: () => creates.slice(),
+      textFileReveals: () => reveals.slice(),
+      failNextTextFile: () => {
         failNext = true
       }
     }

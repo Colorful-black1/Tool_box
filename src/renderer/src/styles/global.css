@@ -7677,12 +7677,12 @@ textarea,
   border-top: 1px solid var(--gold-line);
 }
 
-.error-report-scenario {
+.text-file-note {
   min-height: 58px;
   font-family: var(--sans);
 }
 
-.error-report-path {
+.text-file-path {
   overflow-wrap: anywhere;
   font-family: var(--mono);
 }

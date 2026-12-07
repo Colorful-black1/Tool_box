@@ -41,7 +41,7 @@ import type { AiWorldQuery } from '../shared/ai-model-world'
 import type { AiWorldAaKeyInput, AiWorldAaQuery } from '../shared/ai-world-aa'
 import type { AiAgentArenaQuery } from '../shared/ai-agent-arena'
 import type { McpSearchInput, SkillSearchInput } from '../shared/extensions'
-import type { ErrorReportCreateInput, ErrorReportFormat } from '../shared/error-report'
+import type { TextFileCreateInput, TextFileFormat } from '../shared/text-file'
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const wrapped = (_event: unknown, payload: T): void => {
@@ -171,11 +171,11 @@ const bridge: ToolboxBridge = {
     stopAi: (requestId) => ipcRenderer.invoke(IPC.toolsAiStop, requestId),
     onAiOutput: (listener) => subscribe<AiOutputEvent>(WINDOW_EVENT.aiOutput, listener)
   },
-  errorReport: {
-    create: (input: ErrorReportCreateInput) =>
-      ipcRenderer.invoke(IPC.toolsErrorReportCreate, input),
-    reveal: (format: ErrorReportFormat) =>
-      ipcRenderer.invoke(IPC.toolsErrorReportReveal, format)
+  textFile: {
+    create: (input: TextFileCreateInput) =>
+      ipcRenderer.invoke(IPC.toolsTextFileCreate, input),
+    reveal: (format: TextFileFormat) =>
+      ipcRenderer.invoke(IPC.toolsTextFileReveal, format)
   },
   opencode: {
     // 主进程返回已筛选的可见模型 id；不把 Desktop 原始偏好数据送入渲染层。
