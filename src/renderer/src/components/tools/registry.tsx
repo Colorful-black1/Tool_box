@@ -8,6 +8,7 @@ import type { JSX } from 'react'
 
 import { EncodingPanel } from './panels/encoding-panel'
 import { DiffPanel } from './panels/diff-panel'
+import { ErrorReportPanel } from './panels/error-report-panel'
 import { JavaLogPanel } from './panels/java-log-panel'
 import { RedactionPanel } from './panels/redaction-panel'
 import { PromptPanel } from './panels/prompt-panel'
@@ -79,6 +80,12 @@ export const TOOL_GROUPS: ToolGroup[] = [
         name: 'Java 日志整理',
         description: '清理颜色、展开转义、查看异常链与筛选 traceId',
         render: () => <JavaLogPanel />
+      },
+      {
+        id: 'error-report',
+        name: '报错快照',
+        description: '粘贴控制台报错，生成 Markdown / TXT 文件并复制文件，直接交给 Agent',
+        render: () => <ErrorReportPanel />
       },
       {
         id: 'prompt',

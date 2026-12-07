@@ -268,6 +268,7 @@ async function verifyDevTools({ page, app, check, capture }) {
         '差异比较',
         '数据脱敏',
         'Java 日志整理',
+        '报错快照',
         'Prompt 模板库'
       ]) {
         await tool(label)
@@ -287,7 +288,14 @@ async function verifyDevTools({ page, app, check, capture }) {
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setContentSize(1024, 680)
     )
-    for (const label of ['JSON 工具箱', '差异比较', '数据脱敏', 'Java 日志整理', 'Prompt 模板库']) {
+    for (const label of [
+      'JSON 工具箱',
+      '差异比较',
+      '数据脱敏',
+      'Java 日志整理',
+      '报错快照',
+      'Prompt 模板库'
+    ]) {
       await tool(label)
       assert.equal(
         await page

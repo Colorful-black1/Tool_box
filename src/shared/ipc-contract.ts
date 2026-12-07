@@ -44,6 +44,8 @@ export const IPC = {
   toolsPromptPolish: 'tools:prompt:polish',
   toolsAiStop: 'tools:ai:stop',
   toolsCertificateInspect: 'tools:certificate:inspect',
+  toolsErrorReportCreate: 'tools:error-report:create',
+  toolsErrorReportReveal: 'tools:error-report:reveal',
   systemNetworkAddresses: 'system:network:addresses',
   systemNetworkPublicIp: 'system:network:public-ip',
   systemNetworkPorts: 'system:network:ports',

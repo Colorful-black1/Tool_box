@@ -144,6 +144,41 @@ module.exports = async function verifyDeveloperUtilities({ page, app, check, cap
     await button('查询端口占用').click()
     await table.getByText('java', { exact: true }).waitFor()
   })
+  await check('报错快照保留原文、生成 md/txt、复制文件路径并支持失败提示', async () => {
+    await open('报错快照')
+    const input = textbox('控制台报错')
+    const preview = textbox('文件预览')
+    const errorText = 'TypeError: Cannot read properties of undefined\n    at save (app.tsx:42:7)'
+    await input.fill(errorText)
+    await page.getByLabel('场景描述', { exact: true }).fill('点击保存后出现')
+    assert.match(await preview.inputValue(), /^# 报错快照/)
+    assert.match(await preview.inputValue(), /## 场景描述/)
+    assert.match(await preview.inputValue(), /TypeError: Cannot read properties of undefined/)
+    await button('生成并复制文件').click()
+    await page.getByText(/已生成并复制 error-report\.md/).waitFor()
+    const creates = await page.evaluate(() => window.uiVerification.errorReportCreates())
+    assert.equal(creates.length, 1)
+    assert.equal(creates[0].format, 'md')
+    assert.match(creates[0].content, /## 原始报错/)
+    assert.match(creates[0].content, /点击保存后出现/)
+    await button('打开所在文件夹').click()
+    assert.deepEqual(await page.evaluate(() => window.uiVerification.errorReportReveals()), ['md'])
+    await button('复制路径').click()
+    assert.match(
+      await page.evaluate(() => window.uiVerification.copiedText()),
+      /error-report\.md$/
+    )
+    await capture('tools-error-report')
+    await button('TXT').click()
+    assert.match(await preview.inputValue(), /^报错快照/)
+    assert.doesNotMatch(await preview.inputValue(), /^# 报错快照/)
+    await button('生成并复制文件').click()
+    await page.getByText(/已生成并复制 error-report\.txt/).waitFor()
+    await page.evaluate(() => window.uiVerification.failNextErrorReport())
+    await button('生成并复制文件').click()
+    await page.getByRole('alert').filter({ hasText: '合成写入失败' }).waitFor()
+  })
+
   for (const [label, theme] of [
     ['星轨深空', 'starry'],
     ['静夜石墨', 'graphite'],

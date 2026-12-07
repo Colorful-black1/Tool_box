@@ -7670,6 +7670,16 @@ textarea,
   border-top: 1px solid var(--gold-line);
 }
 
+.error-report-scenario {
+  min-height: 58px;
+  font-family: var(--sans);
+}
+
+.error-report-path {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+}
+
 .tool-workbench {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));

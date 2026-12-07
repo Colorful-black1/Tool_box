@@ -5,6 +5,11 @@ const fixture = require('./fixture.cjs')()
   fixture.toolbox.aiWorld = aiWorld.bridge
   Object.assign(fixture.controls, aiWorld.controls)
 }
+{
+  const errorReport = require('./error-report-fixture.cjs')()
+  fixture.toolbox.errorReport = errorReport.bridge
+  Object.assign(fixture.controls, errorReport.controls)
+}
 fixture.toolbox.developerCommands = {
   read: () => ipcRenderer.invoke('developer-commands:read'),
   save: (input) => ipcRenderer.invoke('developer-commands:save', input),
