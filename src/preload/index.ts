@@ -42,6 +42,11 @@ import type { AiWorldAaKeyInput, AiWorldAaQuery } from '../shared/ai-world-aa'
 import type { AiAgentArenaQuery } from '../shared/ai-agent-arena'
 import type { McpSearchInput, SkillSearchInput } from '../shared/extensions'
 import type { TextFileCreateInput, TextFileFormat } from '../shared/text-file'
+import type {
+  MigrationExportInput,
+  MigrationImportInput,
+  MigrationInspectInput
+} from '../shared/migration'
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const wrapped = (_event: unknown, payload: T): void => {
@@ -58,6 +63,12 @@ const bridge: ToolboxBridge = {
     chooseFolder: (purpose) => ipcRenderer.invoke(IPC.backupChooseFolder, purpose),
     export: (token) => ipcRenderer.invoke(IPC.backupExport, token),
     restore: (token) => ipcRenderer.invoke(IPC.backupRestore, token)
+  },
+  migration: {
+    exportBundle: (input: MigrationExportInput) => ipcRenderer.invoke(IPC.migrationExport, input),
+    chooseBundle: () => ipcRenderer.invoke(IPC.migrationChooseBundle),
+    inspect: (input: MigrationInspectInput) => ipcRenderer.invoke(IPC.migrationInspect, input),
+    importBundle: (input: MigrationImportInput) => ipcRenderer.invoke(IPC.migrationImport, input)
   },
   files: {
     chooseDirectory: () => ipcRenderer.invoke(IPC.filesChooseDirectory),
@@ -133,8 +144,7 @@ const bridge: ToolboxBridge = {
     reindex: (documentId) => ipcRenderer.invoke(IPC.kbReindex, documentId),
     remove: (documentId) => ipcRenderer.invoke(IPC.kbRemove, documentId),
     search: (input) => ipcRenderer.invoke(IPC.kbSearch, input),
-    document: (documentId, chunkId) =>
-      ipcRenderer.invoke(IPC.kbDocument, { documentId, chunkId }),
+    document: (documentId, chunkId) => ipcRenderer.invoke(IPC.kbDocument, { documentId, chunkId }),
     onProgress: (listener) => subscribe<KbProgressEvent>(WINDOW_EVENT.kbProgress, listener)
   },
   codingAgents: {
@@ -172,10 +182,8 @@ const bridge: ToolboxBridge = {
     onAiOutput: (listener) => subscribe<AiOutputEvent>(WINDOW_EVENT.aiOutput, listener)
   },
   textFile: {
-    create: (input: TextFileCreateInput) =>
-      ipcRenderer.invoke(IPC.toolsTextFileCreate, input),
-    reveal: (format: TextFileFormat) =>
-      ipcRenderer.invoke(IPC.toolsTextFileReveal, format)
+    create: (input: TextFileCreateInput) => ipcRenderer.invoke(IPC.toolsTextFileCreate, input),
+    reveal: (format: TextFileFormat) => ipcRenderer.invoke(IPC.toolsTextFileReveal, format)
   },
   opencode: {
     // 主进程返回已筛选的可见模型 id；不把 Desktop 原始偏好数据送入渲染层。
@@ -191,7 +199,8 @@ const bridge: ToolboxBridge = {
     stop: (id) => ipcRenderer.invoke(IPC.opencodeStop, id),
     approve: (input) => ipcRenderer.invoke(IPC.opencodeApprove, input),
     openDesktop: () => ipcRenderer.invoke(IPC.opencodeDesktop),
-    onEvent: (listener: (event: OpenCodeEvent) => void) => subscribe(WINDOW_EVENT.opencode, listener)
+    onEvent: (listener: (event: OpenCodeEvent) => void) =>
+      subscribe(WINDOW_EVENT.opencode, listener)
   },
   app: {
     info: () => ipcRenderer.invoke(IPC.appInfo)
@@ -201,8 +210,7 @@ const bridge: ToolboxBridge = {
     save: (input: AiProfileInput) => ipcRenderer.invoke(IPC.settingsSave, input),
     remove: (id: string) => ipcRenderer.invoke(IPC.settingsRemove, id),
     activate: (id: string) => ipcRenderer.invoke(IPC.settingsActivate, id),
-    fetchModels: (input: AiFetchModelsInput) =>
-      ipcRenderer.invoke(IPC.settingsModelsFetch, input)
+    fetchModels: (input: AiFetchModelsInput) => ipcRenderer.invoke(IPC.settingsModelsFetch, input)
   },
   config: {
     get: () => ipcRenderer.invoke(IPC.configGet),
@@ -240,8 +248,7 @@ const bridge: ToolboxBridge = {
       subscribe<AgentToolResultEvent>(CHAT_EVENT.toolResult, listener),
     onToolApprovalRequest: (listener: (event: AgentToolApprovalRequestEvent) => void) =>
       subscribe<AgentToolApprovalRequestEvent>(CHAT_EVENT.toolApproval, listener),
-    approveTool: (input: AgentToolApprovalInput) =>
-      ipcRenderer.invoke(IPC.chatToolApproval, input)
+    approveTool: (input: AgentToolApprovalInput) => ipcRenderer.invoke(IPC.chatToolApproval, input)
   },
   agent: {
     getPermission: () => ipcRenderer.invoke(IPC.agentPermissionGet),
@@ -261,11 +268,9 @@ const bridge: ToolboxBridge = {
     search: (query: string) => ipcRenderer.invoke(IPC.booksSearch, query),
     import: () => ipcRenderer.invoke(IPC.booksImport),
     listChapters: (bookId: string) => ipcRenderer.invoke(IPC.booksChapters, bookId),
-    chapterContent: (chapterId: string) =>
-      ipcRenderer.invoke(IPC.booksChapterContent, chapterId),
+    chapterContent: (chapterId: string) => ipcRenderer.invoke(IPC.booksChapterContent, chapterId),
     progressGet: (bookId: string) => ipcRenderer.invoke(IPC.booksProgressGet, bookId),
-    progressSave: (input: ReadingProgressInput) =>
-      ipcRenderer.invoke(IPC.booksProgressSave, input),
+    progressSave: (input: ReadingProgressInput) => ipcRenderer.invoke(IPC.booksProgressSave, input),
     delete: (bookId: string) => ipcRenderer.invoke(IPC.booksDelete, bookId),
     reorder: (orderedIds: string[]) => ipcRenderer.invoke(IPC.booksReorder, orderedIds),
     updateMeta: (id: string, meta: { title?: string; author?: string }) =>
@@ -298,15 +303,13 @@ const bridge: ToolboxBridge = {
   },
   passwords: {
     list: () => ipcRenderer.invoke(IPC.passwordList),
-    save: (input: PasswordInput & { id?: string }) =>
-      ipcRenderer.invoke(IPC.passwordSave, input),
+    save: (input: PasswordInput & { id?: string }) => ipcRenderer.invoke(IPC.passwordSave, input),
     delete: (id: string) => ipcRenderer.invoke(IPC.passwordDelete, id),
     setFavorite: (id: string, isFavorite: boolean) =>
       ipcRenderer.invoke(IPC.passwordSetFavorite, id, isFavorite),
     importFixed: () => ipcRenderer.invoke(IPC.passwordImportFixed),
     importAi: (requestId) => ipcRenderer.invoke(IPC.passwordImportAi, requestId),
-    importSave: (drafts: PasswordDraft[]) =>
-      ipcRenderer.invoke(IPC.passwordImportSave, drafts)
+    importSave: (drafts: PasswordDraft[]) => ipcRenderer.invoke(IPC.passwordImportSave, drafts)
   },
   notes: {
     list: () => ipcRenderer.invoke(IPC.notesList),
@@ -334,11 +337,9 @@ const bridge: ToolboxBridge = {
       }
     },
     getShortcut: () => ipcRenderer.invoke(IPC.systemShortcutGet),
-    setShortcut: (config: ShortcutConfig) =>
-      ipcRenderer.invoke(IPC.systemShortcutSet, config),
+    setShortcut: (config: ShortcutConfig) => ipcRenderer.invoke(IPC.systemShortcutSet, config),
     getAutoStart: () => ipcRenderer.invoke(IPC.systemAutoStartGet),
-    setAutoStart: (enabled: boolean) =>
-      ipcRenderer.invoke(IPC.systemAutoStartSet, { enabled })
+    setAutoStart: (enabled: boolean) => ipcRenderer.invoke(IPC.systemAutoStartSet, { enabled })
   }
 }
 

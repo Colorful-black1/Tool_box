@@ -52,14 +52,14 @@ const formatDate = (ms: number): string =>
  */
 export function MemorySettings(): JSX.Element {
   const [enabled, setEnabled] = useState(true)
-  const [autoLearn, setAutoLearn] = useState(true)
   const [items, setItems] = useState<MemoryItemView[]>([])
   const [total, setTotal] = useState(0)
   const [pinnedCount, setPinnedCount] = useState(0)
   const [pendingCount, setPendingCount] = useState(0)
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<MemoryKind | 'all'>('all')
-  const [status, setStatus] = useState<MemoryStatus | 'all'>('all')
+  // 默认只看生效记忆；待确认项用独立徽标提示，避免普通对话的候选混进列表。
+  const [status, setStatus] = useState<MemoryStatus | 'all'>('active')
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [draft, setDraft] = useState<MemoryDraft | null>(null)
   const [busy, setBusy] = useState(false)
@@ -98,7 +98,6 @@ export function MemorySettings(): JSX.Element {
       .get()
       .then((config) => {
         setEnabled(config?.memoryEnabled !== false)
-        setAutoLearn(config?.memoryAutoLearn !== false)
       })
       .catch(() => {
         // 配置读取失败不应让整个设置页不可用
@@ -125,17 +124,6 @@ export function MemorySettings(): JSX.Element {
       setEnabled(next)
     } catch (cause) {
       setError(errorText(cause, '保存开关失败'))
-    }
-  }
-
-  const toggleAutoLearn = async (): Promise<void> => {
-    if (!window.toolbox || !enabled) return
-    resetFeedback()
-    try {
-      await window.toolbox.config.set({ memoryAutoLearn: !autoLearn })
-      setAutoLearn((current) => !current)
-    } catch (cause) {
-      setError(errorText(cause, '保存自动学习开关失败'))
     }
   }
 
@@ -292,7 +280,7 @@ export function MemorySettings(): JSX.Element {
 
       <p className="field-hint">
         {
-          '只保存你明确确认的偏好、事实和约束；新会话会自动带上置顶记忆。使用时相关片段会随请求发送给当前模型供应商，记忆本身保存在本机；当前对话指令始终优先于记忆。'
+          '长期记忆只在你明确说「记住」或点消息操作的「记住这条」时保存，普通对话不会自动写入；新会话会自动带上置顶记忆。使用时相关片段会随请求发送给当前模型供应商，记忆本身保存在本机；当前对话指令始终优先于记忆。'
         }
       </p>
 
@@ -314,24 +302,6 @@ export function MemorySettings(): JSX.Element {
           }
         </div>
       ) : null}
-
-      <div className="memory-learn-row">
-        <span className="field-label">自动学习 · AUTO</span>
-        <button
-          type="button"
-          className={`toggle-switch${autoLearn ? ' on' : ''}`}
-          role="switch"
-          aria-checked={autoLearn}
-          aria-label="自动提取候选记忆"
-          disabled={!enabled}
-          onClick={() => void toggleAutoLearn()}
-        >
-          <span />
-        </button>
-        <span className="field-hint">
-          {'每 4 个用户轮次把最近对话交给当前模型提取候选；只进入待确认，批准后才生效。'}
-        </span>
-      </div>
 
       <div className="memory-toolbar">
         <input
@@ -363,6 +333,18 @@ export function MemorySettings(): JSX.Element {
             setLimit(PAGE_SIZE)
           }}
         />
+        {pendingCount > 0 && status !== 'pending' ? (
+          <button
+            type="button"
+            className="btn-ghost btn-mini"
+            onClick={() => {
+              setStatus('pending')
+              setLimit(PAGE_SIZE)
+            }}
+          >
+            待确认 {pendingCount} 条
+          </button>
+        ) : null}
         <button type="button" className="btn-gold btn-mini" onClick={openNew}>
           新建记忆
         </button>

@@ -12,16 +12,21 @@ module.exports = async function verifyContext({ page, check, capture }) {
     assert.match(await page.locator('.chat-context-popover').innerText(), /约 5\.4 万 \/ 12\.8 万/)
     assert.match(await page.locator('.chat-context-popover').innerText(), /模型接口/)
     assert.match(await page.locator('.chat-context-popover').innerText(), /工具定义/)
+    assert.match(
+      await page.locator('.chat-context-popover').innerText(),
+      /手动压缩不受自动阈值限制/
+    )
     await capture('chat-context-popover')
     await page.keyboard.press('Escape')
   })
 
   await check('手动压缩入口给出无需压缩反馈', async () => {
-    await page.getByRole('button', { name: /上下文约 42%/ }).first().click()
-    await page.getByRole('button', { name: '立即压缩', exact: true }).click()
     await page
-      .locator('.chat-panel .status-banner', { hasText: '对话还短，无需压缩' })
-      .waitFor()
+      .getByRole('button', { name: /上下文约 42%/ })
+      .first()
+      .click()
+    await page.getByRole('button', { name: '立即压缩', exact: true }).click()
+    await page.locator('.chat-panel .status-banner', { hasText: '对话还短，无需压缩' }).waitFor()
     await capture('chat-context-compact-noop')
   })
 }

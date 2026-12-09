@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import { DEFAULT_APP_APPEARANCE, readAppAppearance, resolveAppTheme } from '../../shared/appearance'
-import { validateChatAttachments, validateConfigPatch, validateModelContextLimits } from './validation'
+import {
+  validateChatAttachments,
+  validateConfigPatch,
+  validateMigrationExportInput,
+  validateMigrationImportInput,
+  validateMigrationInspectInput,
+  validateModelContextLimits
+} from './validation'
 import { defaultPromptTemplates } from '../../shared/prompt-tools'
 
 describe('对话附件校验', () => {
@@ -19,6 +26,61 @@ describe('对话附件校验', () => {
   })
 })
 
+describe('跨机迁移入参', () => {
+  it('去重类别、收敛口令空白并校验覆盖开关', () => {
+    expect(
+      validateMigrationExportInput({
+        categories: ['notes', 'passwords', 'notes'],
+        passphrase: ' 123456789012 ',
+        includeVectors: false
+      })
+    ).toEqual({
+      categories: ['notes', 'passwords'],
+      passphrase: '123456789012',
+      includeVectors: false
+    })
+    expect(() =>
+      validateMigrationExportInput({
+        categories: [],
+        passphrase: '123456789012',
+        includeVectors: true
+      })
+    ).toThrow('至少选择一个')
+    expect(() =>
+      validateMigrationExportInput({
+        categories: ['notes', 'unknown'],
+        passphrase: '123456789012',
+        includeVectors: true
+      })
+    ).toThrow('类别')
+    expect(() =>
+      validateMigrationExportInput({
+        categories: ['notes'],
+        passphrase: 'short',
+        includeVectors: true
+      })
+    ).toThrow('12 位')
+
+    expect(validateMigrationInspectInput({ token: 'token-1', passphrase: '123456789012' })).toEqual(
+      { token: 'token-1', passphrase: '123456789012' }
+    )
+    expect(
+      validateMigrationImportInput({
+        token: 'token-1',
+        passphrase: '123456789012',
+        overwritePasswords: true
+      })
+    ).toEqual({
+      token: 'token-1',
+      passphrase: '123456789012',
+      overwritePasswords: true
+    })
+    expect(() =>
+      validateMigrationImportInput({ token: 'token-1', passphrase: '123456789012' })
+    ).toThrow('覆盖选项')
+  })
+})
+
 describe('模型上下文窗口校验', () => {
   it('接受 manual / api 与 null，并拒绝越界值', () => {
     expect(
@@ -32,13 +94,15 @@ describe('模型上下文窗口校验', () => {
       'model-b': { tokens: 1_048_576, source: 'manual' },
       'model-c': null
     })
-    expect(() =>
-      validateModelContextLimits({ 'model-a': { tokens: 128, source: 'api' } })
-    ).toThrow('4000')
+    expect(() => validateModelContextLimits({ 'model-a': { tokens: 128, source: 'api' } })).toThrow(
+      '4000'
+    )
     expect(() =>
       validateModelContextLimits({ 'model-a': { tokens: 131_072, source: 'learned' } })
     ).toThrow()
-    expect(() => validateModelContextLimits({ '../bad': { tokens: 131_072, source: 'api' } })).toThrow()
+    expect(() =>
+      validateModelContextLimits({ '../bad': { tokens: 131_072, source: 'api' } })
+    ).toThrow()
   })
 
   it('自动压缩开关必须是布尔值', () => {

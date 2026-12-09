@@ -123,17 +123,28 @@ import type {
   AiWorldAaQuery,
   AiWorldAaResult
 } from './ai-world-aa'
+import type { TextFileCreateInput, TextFileCreateResult, TextFileFormat } from './text-file'
 import type {
-  TextFileCreateInput,
-  TextFileCreateResult,
-  TextFileFormat
-} from './text-file'
+  MigrationBundleReference,
+  MigrationExportInput,
+  MigrationExportResult,
+  MigrationImportInput,
+  MigrationImportResult,
+  MigrationInspectInput,
+  MigrationPreview
+} from './migration'
 
 export interface ToolboxBridge {
   backup: {
     chooseFolder(purpose: 'export' | 'restore'): Promise<BackupFolderReference | null>
     export(token: string): Promise<BackupResult>
     restore(token: string): Promise<BackupResult | null>
+  }
+  migration: {
+    exportBundle(input: MigrationExportInput): Promise<MigrationExportResult | null>
+    chooseBundle(): Promise<MigrationBundleReference | null>
+    inspect(input: MigrationInspectInput): Promise<MigrationPreview>
+    importBundle(input: MigrationImportInput): Promise<MigrationImportResult>
   }
   files: {
     chooseDirectory(): Promise<FileDirectoryReference | null>

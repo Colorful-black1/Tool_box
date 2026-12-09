@@ -32,10 +32,7 @@ import type {
   TodoInput,
   TodoQuery
 } from '../../shared/types'
-import {
-  MAX_CHAT_ATTACHMENTS,
-  MAX_CHAT_ATTACHMENT_PATH_CHARS
-} from '../../shared/chat-attachments'
+import { MAX_CHAT_ATTACHMENTS, MAX_CHAT_ATTACHMENT_PATH_CHARS } from '../../shared/chat-attachments'
 import { isValidContextWindow } from '../../shared/context-budget'
 
 import { MAX_PROMPT_BODY, validatePromptLibrary } from '../../shared/prompt-tools'
@@ -65,6 +62,13 @@ import { EXTENSION_SEARCH_MAX_LIMIT, SKILL_SEARCH_MAX_CHARS } from '../../shared
 import type { McpSearchInput, SkillSearchInput } from '../../shared/extensions'
 import { TEXT_FILE_FORMATS, TEXT_FILE_MAX_FILE_CHARS } from '../../shared/text-file'
 import type { TextFileCreateInput } from '../../shared/text-file'
+import { MIGRATION_CATEGORIES, normalizeMigrationPassphrase } from '../../shared/migration'
+import type {
+  MigrationCategory,
+  MigrationExportInput,
+  MigrationImportInput,
+  MigrationInspectInput
+} from '../../shared/migration'
 
 /** 新增内存服务入参统一在主进程做类型、数量与长度检查。 */
 export function validateClipboardConfig(value: unknown): ClipboardHistoryConfig {
@@ -519,6 +523,40 @@ export function validateTextFileCreateInput(value: unknown): TextFileCreateInput
   return { format, content: input.content }
 }
 
+export function validateMigrationExportInput(value: unknown): MigrationExportInput {
+  const input = assertObject(value, '迁移导出参数')
+  if (!Array.isArray(input.categories) || input.categories.length === 0)
+    throw new Error('请至少选择一个迁移类别')
+  const categories: MigrationCategory[] = []
+  for (const [index, item] of input.categories.entries()) {
+    const category = requireEnum(item, `迁移类别 ${index + 1}`, MIGRATION_CATEGORIES)
+    if (!categories.includes(category)) categories.push(category)
+  }
+  if (categories.length === 0) throw new Error('请至少选择一个迁移类别')
+  return {
+    categories,
+    passphrase: normalizeMigrationPassphrase(input.passphrase),
+    includeVectors: requireBoolean(input.includeVectors, '资料库向量选项')
+  }
+}
+
+export function validateMigrationInspectInput(value: unknown): MigrationInspectInput {
+  const input = assertObject(value, '迁移预览参数')
+  return {
+    token: requireString(input.token, '迁移包引用', { maxLength: 64 }),
+    passphrase: normalizeMigrationPassphrase(input.passphrase)
+  }
+}
+
+export function validateMigrationImportInput(value: unknown): MigrationImportInput {
+  const input = assertObject(value, '迁移导入参数')
+  return {
+    token: requireString(input.token, '迁移包引用', { maxLength: 64 }),
+    passphrase: normalizeMigrationPassphrase(input.passphrase),
+    overwritePasswords: requireBoolean(input.overwritePasswords, '密码覆盖选项')
+  }
+}
+
 export function requireString(
   value: unknown,
   name: string,
@@ -696,9 +734,6 @@ export function validateConfigPatch(value: unknown): Record<string, unknown> {
   }
   if (Object.hasOwn(patch, 'memoryEnabled')) {
     validated.memoryEnabled = requireBoolean(patch.memoryEnabled, '长期记忆开关')
-  }
-  if (Object.hasOwn(patch, 'memoryAutoLearn')) {
-    validated.memoryAutoLearn = requireBoolean(patch.memoryAutoLearn, '自动学习开关')
   }
   if (Object.hasOwn(patch, 'appearance')) {
     const appearance = assertObject(patch.appearance, '外观配置')

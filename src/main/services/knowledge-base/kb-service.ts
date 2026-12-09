@@ -459,10 +459,7 @@ export class KnowledgeBaseService {
       if (failed?.error) {
         return none('embedding-failed', `${failed.error}，本次仅使用关键词检索。`)
       }
-      return none(
-        'no-vectors',
-        '资料还没有向量，本次仅使用关键词检索；可在资料库点「补齐向量」。'
-      )
+      return none('no-vectors', '资料还没有向量，本次仅使用关键词检索；可在资料库点「补齐向量」。')
     }
     if (vectorCount > KB_EMBEDDING_SCAN_LIMIT) {
       return none(
@@ -499,10 +496,7 @@ export class KnowledgeBaseService {
       }
       return { hits, degraded: null, message: '' }
     } catch (error) {
-      return none(
-        'embedding-failed',
-        `${errorMessage(error)}，本次仅使用关键词检索。`
-      )
+      return none('embedding-failed', `${errorMessage(error)}，本次仅使用关键词检索。`)
     }
   }
 
@@ -638,6 +632,11 @@ export class KnowledgeBaseService {
     }
     this.vectorCache = { model, entries }
     return entries
+  }
+
+  /** 外部合并导入后清空主进程向量缓存，下一次检索重新从数据库加载。 */
+  notifyDataChanged(): void {
+    this.invalidateVectors()
   }
 
   private invalidateVectors(): void {

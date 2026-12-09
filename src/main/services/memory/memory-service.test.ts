@@ -218,22 +218,6 @@ describe('助手长期记忆', () => {
     expect(prompt.split('\n').filter((line) => line.startsWith('- ')).length).toBeGreaterThan(0)
   })
 
-  it('自动学习开关独立于总开关，任一关闭都停止提取', () => {
-    store.configSet({ memoryAutoLearn: false })
-    expect(memory.isAutoLearnEnabled()).toBe(false)
-    expect(
-      memory.saveCandidates('c1', [
-        { kind: 'preference', title: '先给结论', body: '回答先给结论。', tags: [], confidence: 0.7 }
-      ])
-    ).toEqual([])
-
-    store.configSet({ memoryAutoLearn: true })
-    expect(memory.isAutoLearnEnabled()).toBe(true)
-
-    store.configSet({ memoryEnabled: false })
-    expect(memory.isAutoLearnEnabled()).toBe(false)
-  })
-
   it('关闭总开关后不注入，但已有记忆仍可读取', () => {
     memory.save({
       kind: 'preference',
@@ -461,6 +445,21 @@ describe('助手长期记忆', () => {
       expiresAtMs: Date.now() - 1
     })
     expect(memory.list().items.find((entry) => entry.id === item.id)?.status).toBe('archived')
+  })
+
+  it('长期未处理的待确认候选自动归档', () => {
+    const item = store.insertMemoryItem({
+      kind: 'preference',
+      title: '旧候选',
+      body: '旧候选内容。',
+      tags: [],
+      pinned: false,
+      status: 'pending',
+      confidence: 0.5
+    })
+
+    expect(store.archiveStalePendingMemories(Date.now() + 1)).toBe(1)
+    expect(store.getMemoryItem(item.id)?.status).toBe('archived')
   })
 
   it('JSON 导出后可恢复全部状态，并合并同标题条目', () => {

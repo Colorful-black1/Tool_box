@@ -4,6 +4,8 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 
 import {
   DEFAULT_CONTEXT_WINDOW_TOKENS,
+  DEFAULT_KEEP_TOKENS,
+  MIN_TAIL_TOKENS,
   hasShrunkEnough,
   isValidContextWindow,
   resolveContextBudget
@@ -25,11 +27,7 @@ import type {
 import { catalogContextWindow } from '../../../shared/model-context'
 import type { ChatCheckpointInput } from '../chat-store/chat-store'
 import type { ToolboxStore } from '../chat-store/chat-store'
-import {
-  checkpointContent,
-  loadSummaryPrompt,
-  sanitizeSummary
-} from './context-prompt'
+import { checkpointContent, loadSummaryPrompt, sanitizeSummary } from './context-prompt'
 
 /** 一次压缩的内部结果，包含替换后真正发送的尾部消息 */
 export interface CompactionOutcome {
@@ -61,6 +59,11 @@ export interface ContextPrepareInput extends ContextViewInput {
   signal: AbortSignal
   /** 供应商已确认超长时的强制压缩：保留更少尾部 */
   force?: boolean
+  /**
+   * 用户手动压缩：不受自动阈值限制，按当前历史自适应保留最近内容。
+   * 与 force 分开，避免把“用户点击压缩”和“供应商报超长”混为一谈。
+   */
+  manual?: boolean
   onCompacting?(active: boolean): void
 }
 
@@ -191,6 +194,20 @@ export class ContextService {
       return { compacted: false, coveredMessages: 0, freedTokens: 0, message: '对话还短，无需压缩' }
     }
 
+    // 手动压缩在很小的对话上也无法释放至少 1k token，提前给出可读提示；
+    // 不再要求上下文达到自动压缩阈值。
+    if (
+      input.manual &&
+      snapshot.messageTokens + snapshot.summaryTokens < MIN_MANUAL_CONTEXT_TOKENS
+    ) {
+      return {
+        compacted: false,
+        coveredMessages: 0,
+        freedTokens: 0,
+        message: '对话还短，暂时没有可压缩的早期内容'
+      }
+    }
+
     const budget = resolveContextBudget({
       windowTokens: snapshot.windowTokens,
       fixedTokens: snapshot.fixedTokens
@@ -198,7 +215,11 @@ export class ContextService {
     input.onCompacting?.(true)
     try {
       const outcome = await this.compactInternal(input, snapshot, {
-        tailBudget: input.force ? forceTailBudget(snapshot.windowTokens) : budget.keepTokens
+        tailBudget: input.manual
+          ? manualTailBudget(snapshot)
+          : input.force
+            ? forceTailBudget(snapshot.windowTokens)
+            : budget.keepTokens
       })
       return {
         compacted: true,
@@ -219,7 +240,8 @@ export class ContextService {
     )
     const totalMessages = this.store.messageCount(input.conversationId)
     const window = resolveWindow(input.limit, input.provider, input.model, input.baseUrl)
-    const fixedTokens = estimateTextTokens(input.systemPrompt) + estimateToolSchemas(input.toolSchemas)
+    const fixedTokens =
+      estimateTextTokens(input.systemPrompt) + estimateToolSchemas(input.toolSchemas)
     const summaryTokens = checkpoint ? estimateTextTokens(checkpointContent(checkpoint.summary)) : 0
     const messageTokens = estimateMessagesTokens(messages)
     const estimatedTokens = fixedTokens + summaryTokens + messageTokens
@@ -257,10 +279,7 @@ export class ContextService {
       throw new CompactionUnavailableError('较早消息太少，压缩不会释放空间')
     }
 
-    const summaryInputBudget = Math.max(
-      1_000,
-      snapshot.windowTokens - 8_192 - 2_000 - 2_048
-    )
+    const summaryInputBudget = Math.max(1_000, snapshot.windowTokens - 8_192 - 2_000 - 2_048)
     const trimmedSource = await trimSource(
       sourceMessages,
       oldSummary ? summaryInputBudget - estimateTextTokens(oldSummary) : summaryInputBudget
@@ -374,6 +393,24 @@ function estimateToolSchemas(toolSchemas: ReadonlyArray<unknown>): number {
 
 function forceTailBudget(windowTokens: number): number {
   return Math.max(500, Math.min(2_000, Math.floor(windowTokens * 0.1)))
+}
+
+/** 手动压缩至少保留这么多源消息；再少摘要很难释放 1k token。 */
+const MIN_MANUAL_SOURCE_TOKENS = 1_500
+/** 手动压缩至少需要的历史；低于该值时给出“对话还短”而不是百分比提示。 */
+const MIN_MANUAL_CONTEXT_TOKENS = 2_500
+/** 手动压缩保留最近内容的上限，参考 OpenCode 默认 15k。 */
+const MANUAL_KEEP_CAP_TOKENS = DEFAULT_KEEP_TOKENS
+
+/**
+ * 手动压缩保留量：大对话最多保留 15k（参考 OpenCode），
+ * 小对话按当前历史约一半保留，确保始终有较早消息可摘要。
+ */
+function manualTailBudget(snapshot: ContextSnapshot): number {
+  const current = snapshot.messageTokens + snapshot.summaryTokens
+  const desired = Math.max(2_000, Math.floor(current * 0.5))
+  const maxTail = Math.max(MIN_TAIL_TOKENS, current - MIN_MANUAL_SOURCE_TOKENS)
+  return Math.max(MIN_TAIL_TOKENS, Math.min(MANUAL_KEEP_CAP_TOKENS, desired, maxTail))
 }
 
 /** 用 LangChain trimMessages 从后往前保留完整消息；失败时退回最后两条 */

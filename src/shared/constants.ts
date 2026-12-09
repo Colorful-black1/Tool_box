@@ -9,6 +9,7 @@ export const AI_AGENT_ARENA_CACHE_FILE_NAME = 'ai-agent-arena-cache.json'
 export const MASTER_KEY_FILE = 'password-master-key.json'
 export const COVERS_DIR = 'covers'
 export const BACKGROUNDS_DIR = 'backgrounds'
+export const KB_SOURCES_DIR = 'kb-sources'
 
 export const CHAT_TIMEOUT_MS = 120_000
 export const MAX_INPUT_CHARS = 60_000

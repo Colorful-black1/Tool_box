@@ -44,10 +44,6 @@ import { buildLangChainTools, filterToolsByPermission } from '../agent/tool-regi
 import type { AgentToolContext, AgentToolDefinition } from '../agent/tool-registry'
 import { ContextService, CompactionUnavailableError } from './context-service'
 import type { PreparedContext } from './context-service'
-import {
-  MemoryCandidateExtractor,
-  shouldExtractMemoryCandidates
-} from '../memory/memory-candidate-extractor'
 import { referenceMarkdown } from '../../../shared/app-reference'
 import type { ImportService } from '../library/import-service'
 import { validateChatInput } from './errors'
@@ -63,7 +59,12 @@ import { prepareChatAttachments } from './chat-attachments'
 import type { ChatImageProcessor } from './chat-attachments'
 import { loadAttachmentContent } from './chat-attachments'
 import { nativeChatImageProcessor } from './chat-attachment-image'
-import { buildProviderHeaders, processSessionIdForSingleCall, requiresCustomUserAgent, withPinnedUserAgent } from './provider-headers'
+import {
+  buildProviderHeaders,
+  processSessionIdForSingleCall,
+  requiresCustomUserAgent,
+  withPinnedUserAgent
+} from './provider-headers'
 import type { SettingsService } from '../settings/settings-service'
 import type { ToolboxStore } from '../chat-store/chat-store'
 
@@ -97,8 +98,6 @@ export class AiGateway {
   private readonly gate = new ApprovalGate()
   private agentPromptCache: string | null = null
   private readonly contextService: ContextService
-  private readonly candidateExtractor: MemoryCandidateExtractor
-  private readonly extracting = new Set<string>()
   private readonly lastUsage = new Map<string, ChatContextUsage>()
   /** 上一次请求实际注入的记忆块，用于上下文分项展示 */
   private readonly lastMemoryBlock = new Map<string, string>()
@@ -114,15 +113,9 @@ export class AiGateway {
     private readonly imageProcessor: ChatImageProcessor = nativeChatImageProcessor
   ) {
     this.contextService = new ContextService(chatStore, promptDir)
-    this.candidateExtractor = new MemoryCandidateExtractor(promptDir, (system, user, options) =>
-      this.complete(system, user, options)
-    )
   }
 
-  async send(
-    request: ChatSendRequest,
-    sink: ChatEventSink
-  ): Promise<ChatSendResult> {
+  async send(request: ChatSendRequest, sink: ChatEventSink): Promise<ChatSendResult> {
     const conversationId = request.conversationId
     if (this.active.has(conversationId) || this.manualCompactions.has(conversationId)) {
       throw new AiGatewayError(
@@ -134,10 +127,7 @@ export class AiGateway {
 
     const conversation = this.requireConversation(conversationId)
     const content = validateChatInput(request.content, (request.attachments?.length ?? 0) > 0)
-    const attachments = prepareChatAttachments(
-      request.attachments ?? [],
-      this.imageProcessor
-    )
+    const attachments = prepareChatAttachments(request.attachments ?? [], this.imageProcessor)
     const config = await this.settings.getAiConfig()
 
     const userMessage = this.chatStore.appendMessageWithAttachments({
@@ -178,7 +168,7 @@ export class AiGateway {
 
   /** 恢复本机快照前不得让仍在写入对话 / 记忆的任务被退出流程中断。 */
   hasActiveRuns(): boolean {
-    return this.active.size > 0 || this.manualCompactions.size > 0 || this.extracting.size > 0
+    return this.active.size > 0 || this.manualCompactions.size > 0
   }
 
   /** 渲染层对写 / 破坏性工具审批的回执 */
@@ -210,10 +200,9 @@ export class AiGateway {
     if (options.signal?.aborted) controller.abort()
 
     try {
-      const stream = await model.stream(
-        [new SystemMessage(system), new HumanMessage(content)],
-        { signal: controller.signal }
-      )
+      const stream = await model.stream([new SystemMessage(system), new HumanMessage(content)], {
+        signal: controller.signal
+      })
       let text = ''
       for await (const chunk of stream) {
         controller.signal.throwIfAborted()
@@ -300,9 +289,7 @@ export class AiGateway {
         runAgent({
           conversationId,
           sourceMessageId,
-          history: includeImages
-            ? this.hydrateAttachmentContent(context.history)
-            : context.history,
+          history: includeImages ? this.hydrateAttachmentContent(context.history) : context.history,
           ...(context.summary ? { summary: context.summary } : {}),
           model,
           systemPrompt:
@@ -345,12 +332,7 @@ export class AiGateway {
           omittedImages = true
           result = await runOnce(prepared, false)
         } else {
-          if (
-            controller.signal.aborted ||
-            sawOutput ||
-            sawTool ||
-            !isContextOverflowError(error)
-          ) {
+          if (controller.signal.aborted || sawOutput || sawTool || !isContextOverflowError(error)) {
             throw error
           }
           const limit = parseContextLimit(error)
@@ -376,11 +358,7 @@ export class AiGateway {
 
       this.recordUsage(conversationId, result.usage, config.model)
 
-      const text = result.content.trim()
-        ? result.content
-        : result.usedTools
-          ? '已完成操作。'
-          : ''
+      const text = result.content.trim() ? result.content : result.usedTools ? '已完成操作。' : ''
       if (!text.trim()) {
         throw new AiGatewayError('AI 未返回内容')
       }
@@ -400,8 +378,7 @@ export class AiGateway {
       })
       const conversation = this.requireConversation(conversationId)
       sink.onCompleted({ conversationId, message: assistantMessage, conversation })
-      // 候选提取不阻塞回复；失败只记日志，下一次轮次再试。
-      void this.maybeExtractCandidates(conversationId)
+      // 长期记忆只走显式保存（记忆工具 / 设置页 / 消息操作），不再自动提取候选。
       await this.emitContext(conversationId, sink)
     } catch (error) {
       if (controller.signal.aborted) {
@@ -416,34 +393,6 @@ export class AiGateway {
       this.gate.rejectConversation(conversationId)
       this.active.delete(conversationId)
       this.compacting.delete(conversationId)
-    }
-  }
-
-  /**
-   * 空闲候选提取：每 4 个用户轮次触发一次，单会话串行。
-   * 只写 pending，不自动激活；任何失败都不能影响已经完成的回复。
-   */
-  private async maybeExtractCandidates(conversationId: string): Promise<void> {
-    const memory = this.toolServices.memory
-    if (!memory?.isAutoLearnEnabled() || this.extracting.has(conversationId)) return
-    try {
-      const turns = this.chatStore.countMessages(conversationId, 'user')
-      if (!shouldExtractMemoryCandidates(turns)) return
-      this.extracting.add(conversationId)
-      const candidates = await this.candidateExtractor.extract({
-        messages: this.chatStore.listMessages(conversationId),
-        existingTitles: memory
-          .list({ status: 'all', limit: 50 })
-          .items.map((item) => item.title)
-      })
-      if (candidates.length > 0) memory.saveCandidates(conversationId, candidates)
-    } catch (error) {
-      console.warn('[Memory] 自动候选提取失败', {
-        conversationId,
-        reason: error instanceof Error ? error.name : 'unknown'
-      })
-    } finally {
-      this.extracting.delete(conversationId)
     }
   }
 
@@ -505,6 +454,7 @@ export class AiGateway {
         lastUsage: this.lastUsage.get(conversationId) ?? null,
         autoCompact: this.autoCompact(),
         compacting: true,
+        manual: true,
         summaryModel: this.createSummaryModel(config, conversationId),
         signal: controller.signal
       })
@@ -575,19 +525,18 @@ export class AiGateway {
     })
   }
 
-  private toolSchemas(
-    definitions: AgentToolDefinition[],
-    permission: AgentPermission
-  ): unknown[] {
+  private toolSchemas(definitions: AgentToolDefinition[], permission: AgentPermission): unknown[] {
     const ctx: AgentToolContext = {
       conversationId: '',
       notifyToolCall: () => undefined,
       notifyToolResult: () => undefined,
       requestApproval: async () => false
     }
-    return buildLangChainTools(filterToolsByPermission(definitions, permission), permission, ctx).map(
-      (tool) => convertToOpenAITool(tool)
-    )
+    return buildLangChainTools(
+      filterToolsByPermission(definitions, permission),
+      permission,
+      ctx
+    ).map((tool) => convertToOpenAITool(tool))
   }
 
   private createSummaryModel(config: AiConfig, conversationId: string): ChatOpenAI {
@@ -616,11 +565,7 @@ export class AiGateway {
         attachments: message.attachments.map((attachment) => {
           const file = files.get(attachment.id)
           if (!file) return { ...attachment, missing: true }
-          const content = loadAttachmentContent(
-            file.filePath,
-            attachment.kind,
-            this.imageProcessor
-          )
+          const content = loadAttachmentContent(file.filePath, attachment.kind, this.imageProcessor)
           return { ...attachment, ...content }
         })
       }
@@ -658,10 +603,7 @@ export class AiGateway {
   private agentSystemPrompt(dropped = 0, memory = ''): string {
     if (this.agentPromptCache === null) {
       try {
-        this.agentPromptCache = readFileSync(
-          join(this.promptDir, AGENT_PROMPT_FILE),
-          'utf8'
-        ).trim()
+        this.agentPromptCache = readFileSync(join(this.promptDir, AGENT_PROMPT_FILE), 'utf8').trim()
       } catch {
         this.agentPromptCache =
           '你是「私人百宝箱」的内置 AI 助手，可调用工具管理用户的书架、密码箱与记事本。'
@@ -673,10 +615,7 @@ export class AiGateway {
     return dropped > 0 ? `${withMemory}\n\n${trimmedHistoryNotice(dropped)}` : withMemory
   }
 
-  private autoTitle(
-    conversation: ConversationSummary,
-    content: string
-  ): ConversationSummary {
+  private autoTitle(conversation: ConversationSummary, content: string): ConversationSummary {
     if (conversation.title !== DEFAULT_CONVERSATION_TITLE) return conversation
 
     const title =
@@ -714,8 +653,6 @@ function buildClientConfig(
     defaultHeaders: headers,
     // fetch 必须挂在 ClientOptions 顶层（SDK 用 this.fetch 发请求）；
     // 不能塞进 fetchOptions.headers —— 那会整体替换已构建的请求头
-    ...(requiresCustomUserAgent(input)
-      ? { fetch: withPinnedUserAgent(globalThis.fetch) }
-      : {})
+    ...(requiresCustomUserAgent(input) ? { fetch: withPinnedUserAgent(globalThis.fetch) } : {})
   }
 }

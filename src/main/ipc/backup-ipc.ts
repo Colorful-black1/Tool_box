@@ -8,15 +8,15 @@ import { ToolboxStore } from '../services/chat-store/chat-store'
 import { requireCapabilityOwner } from './clipboard-ipc'
 import { requireEnum, requireString } from './validation'
 
-/** 原始路径仅来自系统选择框；窗口、用途、有效期及单次消费在主进程约束。 */
-export function registerBackupIpc(
+/** 原始路径仅来自系统选择框；窗口、用途、有效期在主进程约束。 */
+export function createBackupService(
   store: ToolboxStore,
   canRestore: () => boolean = () => true
-): void {
+): BackupService {
   const machineTag = createHash('sha256')
     .update([hostname(), userInfo().username, homedir()].join('\0'))
     .digest('hex')
-  const service = new BackupService(
+  return new BackupService(
     app.getPath('userData'),
     {
       backupTo: (path) => store.backupTo(path),
@@ -29,6 +29,12 @@ export function registerBackupIpc(
     app.getVersion(),
     machineTag
   )
+}
+
+export function registerBackupIpc(
+  service: BackupService,
+  canRestore: () => boolean = () => true
+): void {
   const choices = new Map<
     number,
     { token: string; directory: string; purpose: 'export' | 'restore'; expires: number }

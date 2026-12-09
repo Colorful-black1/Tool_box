@@ -5,7 +5,12 @@ import { basename, extname, join } from 'node:path'
 import { BACKGROUNDS_DIR, COVERS_DIR } from '../../shared/constants'
 import { readAppAppearance } from '../../shared/appearance'
 import { CHAT_EVENT, IPC } from '../../shared/ipc-contract'
-import { AGENT_PERMISSION_MODES, AI_PROVIDER_IDS, DEFAULT_AGENT_PERMISSION, isAgentPermission } from '../../shared/types'
+import {
+  AGENT_PERMISSION_MODES,
+  AI_PROVIDER_IDS,
+  DEFAULT_AGENT_PERMISSION,
+  isAgentPermission
+} from '../../shared/types'
 import type {
   AgentToolApprovalInput,
   ChatSendRequest,
@@ -15,7 +20,7 @@ import type {
   ReadingProgressInput
 } from '../../shared/types'
 import type { AiGateway, ChatEventSink } from '../services/ai-gateway/ai-gateway'
-import type { ToolboxStore } from '../services/chat-store/chat-store'
+import { ToolboxStore } from '../services/chat-store/chat-store'
 import type { ImportService } from '../services/library/import-service'
 import { parsePasswordText } from '../services/library/password-text-parser'
 import { PasswordAiService } from '../services/password/password-ai-service'
@@ -44,7 +49,9 @@ import { registerDeveloperCommandsIpc } from './developer-commands-ipc'
 import { registerClipboardIpc } from './clipboard-ipc'
 import { registerFileToolsIpc } from './file-tools-ipc'
 import { registerTextFileIpc } from './text-file-ipc'
-import { registerBackupIpc } from './backup-ipc'
+import { createBackupService, registerBackupIpc } from './backup-ipc'
+import { registerMigrationIpc } from './migration-ipc'
+import { DeveloperCommandService } from '../services/developer-command-service'
 import type { TodoService } from '../services/todo-service'
 import type { AgentUsageService } from '../services/agent-usage/usage-service'
 import type { KnowledgeBaseService } from '../services/knowledge-base/kb-service'
@@ -103,6 +110,7 @@ export interface IpcDependencies {
 }
 
 export function registerIpcHandlers(dependencies: IpcDependencies): void {
+  const memory = dependencies.memory ?? new MemoryService(dependencies.store)
   registerClipboardIpc()
   registerFileToolsIpc()
   registerTextFileIpc()
@@ -132,10 +140,19 @@ export function registerIpcHandlers(dependencies: IpcDependencies): void {
     new AgentProjectMemory(dependencies.store)
   )
   registerCodingAgentsIpc(codingAgents)
-  registerBackupIpc(
-    dependencies.store,
-    () => !dependencies.aiGateway.hasActiveRuns() && !codingAgents.hasActiveRuns()
-  )
+  const canRestore = () => !dependencies.aiGateway.hasActiveRuns() && !codingAgents.hasActiveRuns()
+  const backupService = createBackupService(dependencies.store, canRestore)
+  registerBackupIpc(backupService, canRestore)
+  registerMigrationIpc({
+    backup: backupService,
+    store: dependencies.store,
+    memory,
+    commands: new DeveloperCommandService(dependencies.store),
+    userData: app.getPath('userData'),
+    appVersion: app.getVersion(),
+    schemaVersion: ToolboxStore.schemaVersion,
+    onImported: () => dependencies.knowledge?.notifyDataChanged()
+  })
   registerOpenCodeIpc(dependencies.opencode, codingAgents)
   const { settings, store, aiGateway, importService, passwordAi, shortcuts } = dependencies
   registerAiOutputIpc({
@@ -158,7 +175,10 @@ export function registerIpcHandlers(dependencies: IpcDependencies): void {
   }))
 
   ipcMain.handle(IPC.systemNetworkAddresses, (event) => {
-    if (!BrowserWindow.fromWebContents(event.sender) || event.senderFrame !== event.sender.mainFrame)
+    if (
+      !BrowserWindow.fromWebContents(event.sender) ||
+      event.senderFrame !== event.sender.mainFrame
+    )
       throw new Error('当前页面无权读取网络信息')
     try {
       return listLocalAddresses()
@@ -171,7 +191,10 @@ export function registerIpcHandlers(dependencies: IpcDependencies): void {
     fetchImpl: (input, init) => net.fetch(input, init)
   })
   ipcMain.handle(IPC.systemNetworkPublicIp, async (event) => {
-    if (!BrowserWindow.fromWebContents(event.sender) || event.senderFrame !== event.sender.mainFrame)
+    if (
+      !BrowserWindow.fromWebContents(event.sender) ||
+      event.senderFrame !== event.sender.mainFrame
+    )
       throw new Error('当前页面无权查询公网 IP')
     try {
       return await publicIp.get()
@@ -295,8 +318,6 @@ export function registerIpcHandlers(dependencies: IpcDependencies): void {
   })
 
   // ---------- 长期记忆 ----------
-  const memory = dependencies.memory ?? new MemoryService(store)
-
   ipcMain.handle(IPC.memoryList, (_event, query: unknown) => {
     return memory.list(validateMemoryQuery(query))
   })
@@ -428,8 +449,12 @@ export function registerIpcHandlers(dependencies: IpcDependencies): void {
     const bookId = requireString(id, '书籍 ID')
     const body = assertObject(meta, '书籍信息')
     return store.updateBookMeta(bookId, {
-      title: body.title === undefined ? undefined : requireString(body.title, '书名', { maxLength: 60 }),
-      author: body.author === undefined ? undefined : requireString(body.author, '作者', { allowEmpty: true, maxLength: 30 })
+      title:
+        body.title === undefined ? undefined : requireString(body.title, '书名', { maxLength: 60 }),
+      author:
+        body.author === undefined
+          ? undefined
+          : requireString(body.author, '作者', { allowEmpty: true, maxLength: 30 })
     })
   })
 
@@ -637,10 +662,7 @@ function createChatEventSink(sender: Electron.WebContents): ChatEventSink {
   }
 }
 
-async function pickFile(
-  extensions: string[],
-  title = '选择文件'
-): Promise<string | null> {
+async function pickFile(extensions: string[], title = '选择文件'): Promise<string | null> {
   const window = BrowserWindow.getAllWindows()[0]
   const result = await dialog.showOpenDialog({
     title,
@@ -652,10 +674,7 @@ async function pickFile(
   return result.filePaths[0]
 }
 
-async function saveMarkdownFile(
-  defaultName: string,
-  content: string
-): Promise<string | null> {
+async function saveMarkdownFile(defaultName: string, content: string): Promise<string | null> {
   const window = BrowserWindow.getAllWindows()[0]
   const result = await dialog.showSaveDialog({
     title: '导出笔记',

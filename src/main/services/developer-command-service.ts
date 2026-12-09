@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { EMPTY_COMMAND_LIBRARY } from '../../shared/developer-commands'
 import type {
+  DeveloperCommand,
   DeveloperCommandDelete,
   DeveloperCommandInput,
   DeveloperCommandSnapshot,
@@ -67,6 +68,46 @@ export class DeveloperCommandService {
       document.entries.splice(index, 1)
       document.favoriteIds = document.favoriteIds.filter((id) => id !== input.id)
     })
+  }
+
+  /** 跨机迁移按命令 ID 合并个人条目；收藏只保留目标端存在的引用。 */
+  merge(input: { entries: DeveloperCommand[]; favoriteIds: string[] }): {
+    snapshot: DeveloperCommandSnapshot
+    created: number
+    skipped: number
+  } {
+    const document = this.read()
+    const originalFavoriteCount = document.favoriteIds.length
+    const existingIds = new Set(document.entries.map((entry) => entry.id))
+    let created = 0
+    let skipped = 0
+    for (const entry of input.entries) {
+      if (existingIds.has(entry.id) || document.entries.length >= 500) {
+        skipped += 1
+        continue
+      }
+      document.entries.push(entry)
+      existingIds.add(entry.id)
+      created += 1
+    }
+    const known = new Set(
+      [...DEVELOPER_COMMAND_PRESETS, ...document.entries].map((entry) => entry.id)
+    )
+    const favorites = new Set(document.favoriteIds)
+    for (const id of input.favoriteIds) {
+      if (known.has(id)) favorites.add(id)
+    }
+    document.favoriteIds = [...favorites].slice(0, 600)
+    if (created === 0 && document.favoriteIds.length === originalFavoriteCount)
+      return { snapshot: document, created, skipped }
+    document.revision++
+    const next = parseDeveloperCommandSnapshot(document)
+    try {
+      this.store.commandLibrarySet(JSON.stringify(next))
+    } catch {
+      throw new Error('命令保存失败，请重试，当前输入已保留')
+    }
+    return { snapshot: next, created, skipped }
   }
   private mutate(
     expected: number,

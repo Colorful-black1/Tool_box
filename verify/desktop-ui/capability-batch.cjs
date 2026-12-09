@@ -11,7 +11,7 @@ module.exports = async ({ page, app, check, capture }) => {
   const openClipboard = async () => {
     await page.keyboard.press('Control+k')
     await page.getByRole('combobox', { name: '搜索内容或命令' }).fill('剪贴板历史')
-    await page.keyboard.press('Enter')
+    await page.getByRole('option').filter({ hasText: '剪贴板历史' }).first().click()
     await page.getByRole('dialog', { name: '剪贴板历史', exact: true }).waitFor()
   }
   await nav('密码箱').click()
@@ -113,6 +113,60 @@ module.exports = async ({ page, app, check, capture }) => {
       .waitFor()
     await card.scrollIntoViewIfNeeded()
     await capture('capability-backup-starry-1280')
+  })
+  await check('跨机迁移导出、预览并合并导入', async () => {
+    const card = page.getByRole('region', { name: '跨机迁移', exact: true })
+    await card.getByRole('button', { name: '导出迁移包', exact: true }).click()
+    await card.getByLabel('迁移口令', { exact: true }).fill('synthetic-passphrase')
+    await card.getByLabel('确认口令', { exact: true }).fill('synthetic-passphrase')
+    await card.scrollIntoViewIfNeeded()
+    await capture('settings-migration-export')
+    await card.getByRole('button', { name: '生成迁移包', exact: true }).click()
+    await card.getByText(/迁移包已生成/).waitFor()
+    await card
+      .getByText('C:/Users/合成用户/Documents/Tool_box-迁移包-合成.tbxm', { exact: true })
+      .waitFor()
+    const exports = await page.evaluate(() => window.uiVerification.migrationExports())
+    assert.equal(exports.length, 1)
+    assert.equal(exports[0].categories.length, 6)
+    assert.equal(exports[0].passphrase, 'synthetic-passphrase')
+    await card.getByRole('button', { name: '导入迁移包', exact: true }).click()
+    await card.getByText('Tool_box-迁移包-合成.tbxm', { exact: true }).waitFor()
+    await card.getByLabel('迁移口令', { exact: true }).fill('synthetic-passphrase')
+    await card.getByRole('button', { name: '读取预览', exact: true }).click()
+    await card.getByText('导入预览', { exact: true }).waitFor()
+    await card.getByText('新建 1 · 更新 1 · 跳过 0', { exact: true }).first().waitFor()
+    await card.scrollIntoViewIfNeeded()
+    await capture('settings-migration-preview')
+    await card.getByRole('button', { name: '开始合并导入', exact: true }).click()
+    await card.getByText(/合并导入完成/).waitFor()
+    await card.getByText('导入结果', { exact: true }).waitFor()
+    await card
+      .getByText('C:/Users/合成用户/AppData/Local/Tool_box/backups/before-migration-合成', {
+        exact: true
+      })
+      .waitFor()
+    const imports = await page.evaluate(() => window.uiVerification.migrationImports())
+    assert.equal(imports.length, 1)
+    assert.equal(imports[0].overwritePasswords, false)
+    await card.scrollIntoViewIfNeeded()
+    await capture('settings-migration')
+  })
+  await check('1024 窄窗跨机迁移表单不横向溢出', async () => {
+    const card = page.getByRole('region', { name: '跨机迁移', exact: true })
+    await card.getByRole('button', { name: '导出迁移包', exact: true }).click()
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1024, 680)
+    )
+    await page.waitForFunction(() => innerWidth === 1024)
+    await card.scrollIntoViewIfNeeded()
+    assert.equal(await card.evaluate((element) => element.scrollWidth > element.clientWidth), false)
+    await capture('settings-migration-1024')
+    await card.getByRole('button', { name: '取消', exact: true }).click()
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setContentSize(1280, 820)
+    )
+    await page.waitForFunction(() => innerWidth === 1280)
   })
   for (const theme of ['静夜石墨', '晨光纸白']) {
     await check(`${theme}与1024窄窗：剪贴板可关闭，无横向溢出`, async () => {

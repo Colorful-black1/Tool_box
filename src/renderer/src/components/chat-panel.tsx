@@ -22,6 +22,7 @@ import { openAppReference } from '../lib/open-app-reference'
 import { formatMessageDateTime } from '../lib/message-time'
 import { Dropdown } from './dropdown'
 import type { DropdownOption } from './dropdown'
+import { MemoryCaptureDialog } from './memory-capture-dialog'
 import { Popover } from './popover'
 import {
   CheckIcon,
@@ -29,6 +30,7 @@ import {
   CopyIcon,
   FileIcon,
   ImageIcon,
+  MemoryIcon,
   NoteIcon,
   PaperclipIcon,
   SendIcon,
@@ -45,13 +47,9 @@ export function ChatPanel(): JSX.Element {
   const error = useAppStore((state) => state.error)
   const pendingApproval = useAppStore((state) => state.pendingApproval)
 
-  const activeConversation = conversations.find(
-    (item) => item.id === activeConversationId
-  )
+  const activeConversation = conversations.find((item) => item.id === activeConversationId)
   const streamingContent =
-    streaming && streaming.conversationId === activeConversationId
-      ? streaming.content
-      : null
+    streaming && streaming.conversationId === activeConversationId ? streaming.content : null
 
   return (
     <section className="glass chat-panel" aria-label="对话区域">
@@ -159,7 +157,8 @@ function ContextMeter({ context }: { context: ChatContextView | null }): JSX.Ele
         >
           <strong>当前上下文</strong>
           <p>
-            约 {formatCompact(context.estimatedTokens)} / {formatCompact(context.windowTokens)} Token
+            约 {formatCompact(context.estimatedTokens)} / {formatCompact(context.windowTokens)}{' '}
+            Token
             {' · '}
             {label}
           </p>
@@ -192,12 +191,13 @@ function ContextMeter({ context }: { context: ChatContextView | null }): JSX.Ele
             </div>
           </dl>
           <p className="field-hint">
-            窗口来源：{WINDOW_SOURCE_LABELS[context.windowSource]} · 压缩阈值{' '}
+            窗口来源：{WINDOW_SOURCE_LABELS[context.windowSource]} · 自动压缩阈值{' '}
             {formatCompact(context.thresholdTokens)}
           </p>
           {context.lastUsage ? (
             <p className="field-hint">
-              上次实测：{formatCompact(context.lastUsage.inputTokens + context.lastUsage.outputTokens)}{' '}
+              上次实测：
+              {formatCompact(context.lastUsage.inputTokens + context.lastUsage.outputTokens)}{' '}
               Token（含工具过程，可能高于下一轮）
             </p>
           ) : (
@@ -238,6 +238,9 @@ function ContextMeter({ context }: { context: ChatContextView | null }): JSX.Ele
             </button>
             <span className="field-hint">自动压缩</span>
           </div>
+          <p className="field-hint">
+            手动压缩不受自动阈值限制；对话较短时按当前历史比例保留最近内容。
+          </p>
           <p className="field-hint">压缩会额外调用一次模型，可能产生费用。</p>
         </Popover>
       ) : null}
@@ -349,16 +352,18 @@ function MessageList({
           {empty ? (
             <div className="message-empty">
               <div>
-                <p className="empty-title">
-                  {configured ? '开始新的星轨对话' : '先完成 AI 配置'}
-                </p>
+                <p className="empty-title">{configured ? '开始新的星轨对话' : '先完成 AI 配置'}</p>
                 <p className="empty-text">
                   {configured
                     ? '输入消息开始对话，也可以让我管理书架、笔记和待办。'
                     : '配置供应商与 API Key 后即可对话；书架、笔记和待办也可交给 AI 管理。'}
                 </p>
                 {configured ? null : (
-                  <button type="button" className="btn-gold" onClick={() => setView('settings-model')}>
+                  <button
+                    type="button"
+                    className="btn-gold"
+                    onClick={() => setView('settings-model')}
+                  >
                     去设置配置 AI
                   </button>
                 )}
@@ -366,10 +371,13 @@ function MessageList({
             </div>
           ) : (
             <>
-              {checkpoint && checkpointIndex < 0 ? <CheckpointCard checkpoint={checkpoint} /> : null}
+              {checkpoint && checkpointIndex < 0 ? (
+                <CheckpointCard checkpoint={checkpoint} />
+              ) : null}
               {messages.map((message, index) => (
                 <Fragment key={message.id}>
                   <MessageBubble
+                    messageId={message.id}
                     role={message.role}
                     content={message.content}
                     createdAtMs={message.createdAtMs}
@@ -427,8 +435,11 @@ function CheckpointCard({ checkpoint }: { checkpoint: ChatCheckpointView }): JSX
 function ApprovalCard({ approval }: { approval: PendingApprovalView }): JSX.Element {
   const respondToolApproval = useAppStore((state) => state.respondToolApproval)
   const labels: Record<string, string> = {
-    notes_edit: '核对笔记修改', todos_save: '保存待办', todos_set_state: '更新待办状态',
-    commands_create: '新增到命令速查', commands_update: '编辑命令速查',
+    notes_edit: '核对笔记修改',
+    todos_save: '保存待办',
+    todos_set_state: '更新待办状态',
+    commands_create: '新增到命令速查',
+    commands_update: '编辑命令速查',
     commands_delete: '删除命令速查'
   }
 
@@ -441,20 +452,16 @@ function ApprovalCard({ approval }: { approval: PendingApprovalView }): JSX.Elem
         </span>
       </div>
       <div className="tool-approval-name">{labels[approval.name] ?? approval.name}</div>
-      {approval.args ? <div className="tool-call-args" tabIndex={0} aria-label="操作预览">{approval.args}</div> : null}
+      {approval.args ? (
+        <div className="tool-call-args" tabIndex={0} aria-label="操作预览">
+          {approval.args}
+        </div>
+      ) : null}
       <div className="tool-approval-actions">
-        <button
-          type="button"
-          className="btn-ghost"
-          onClick={() => void respondToolApproval(false)}
-        >
+        <button type="button" className="btn-ghost" onClick={() => void respondToolApproval(false)}>
           拒绝
         </button>
-        <button
-          type="button"
-          className="btn-gold"
-          onClick={() => void respondToolApproval(true)}
-        >
+        <button type="button" className="btn-gold" onClick={() => void respondToolApproval(true)}>
           允许
         </button>
       </div>
@@ -463,6 +470,7 @@ function ApprovalCard({ approval }: { approval: PendingApprovalView }): JSX.Elem
 }
 
 interface MessageBubbleProps {
+  messageId?: string
   role: ChatMessage['role']
   content: string
   createdAtMs?: number
@@ -472,6 +480,7 @@ interface MessageBubbleProps {
 }
 
 function MessageBubble({
+  messageId,
   role,
   content,
   createdAtMs,
@@ -486,14 +495,19 @@ function MessageBubble({
   )
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const [noteState, setNoteState] = useState<'idle' | 'saved' | 'failed'>('idle')
+  const [memoryState, setMemoryState] = useState<'idle' | 'saved'>('idle')
+  const [memoryNotice, setMemoryNotice] = useState('')
+  const [memoryOpen, setMemoryOpen] = useState(false)
   const [openError, setOpenError] = useState('')
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const noteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const memoryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current)
       if (noteTimerRef.current) clearTimeout(noteTimerRef.current)
+      if (memoryTimerRef.current) clearTimeout(memoryTimerRef.current)
     }
   }, [])
 
@@ -531,10 +545,16 @@ function MessageBubble({
   const sentAtLabel = createdAtMs !== undefined ? formatMessageDateTime(createdAtMs) : ''
   const sentAtIso =
     sentAtLabel && createdAtMs !== undefined ? new Date(createdAtMs).toISOString() : ''
-  const failureText =
-    copyState === 'failed' ? '复制失败' : noteState === 'failed' ? '保存失败' : ''
+  const canRemember = Boolean(messageId) && !streaming && content.trim().length > 0
+  const failureText = copyState === 'failed' ? '复制失败' : noteState === 'failed' ? '保存失败' : ''
   const liveText =
-    copyState === 'copied' ? '已复制' : noteState === 'saved' ? '已存入记事本' : ''
+    copyState === 'copied'
+      ? '已复制'
+      : noteState === 'saved'
+        ? '已存入记事本'
+        : memoryState === 'saved'
+          ? memoryNotice
+          : ''
 
   return (
     <div className={`message-row ${role}`}>
@@ -554,15 +574,24 @@ function MessageBubble({
                 <div
                   className="message-md markdown-body md-chat"
                   onClick={(event) => {
-                    const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-app-target]') : null
+                    const button =
+                      event.target instanceof Element
+                        ? event.target.closest<HTMLButtonElement>('[data-app-target]')
+                        : null
                     const href = button?.dataset.appTarget
                     if (!href) return
                     event.preventDefault()
                     setOpenError('')
                     button.disabled = true
-                    void openAppReference(href).catch((error: unknown) => {
-                      setOpenError(error instanceof Error ? error.message : '无法打开结果，请重新查询')
-                    }).finally(() => { button.disabled = false })
+                    void openAppReference(href)
+                      .catch((error: unknown) => {
+                        setOpenError(
+                          error instanceof Error ? error.message : '无法打开结果，请重新查询'
+                        )
+                      })
+                      .finally(() => {
+                        button.disabled = false
+                      })
                   }}
                   dangerouslySetInnerHTML={{ __html: renderMarkdown(content, true) }}
                 />
@@ -580,7 +609,11 @@ function MessageBubble({
               </span>
             ) : null}
           </div>
-          {openError ? <p className="status-banner" role="alert">{openError}</p> : null}
+          {openError ? (
+            <p className="status-banner" role="alert">
+              {openError}
+            </p>
+          ) : null}
         </div>
         {sentAtLabel ? (
           <div className="chat-message-meta">
@@ -606,6 +639,17 @@ function MessageBubble({
               >
                 {noteState === 'saved' ? <CheckIcon /> : <NoteIcon />}
               </button>
+              {canRemember ? (
+                <button
+                  type="button"
+                  className="chat-message-icon-btn"
+                  onClick={() => setMemoryOpen(true)}
+                  aria-label="记住这条"
+                  title={memoryState === 'saved' ? '已记住' : '记住这条'}
+                >
+                  {memoryState === 'saved' ? <CheckIcon /> : <MemoryIcon />}
+                </button>
+              ) : null}
             </div>
             <span className="chat-message-meta-status" role="status" aria-live="polite">
               {failureText}
@@ -616,6 +660,19 @@ function MessageBubble({
           </div>
         ) : null}
       </div>
+      {memoryOpen && messageId ? (
+        <MemoryCaptureDialog
+          content={content}
+          onClose={() => setMemoryOpen(false)}
+          onSaved={(item) => {
+            setMemoryOpen(false)
+            setMemoryState('saved')
+            setMemoryNotice(`已记住「${item.title}」`)
+            if (memoryTimerRef.current) clearTimeout(memoryTimerRef.current)
+            memoryTimerRef.current = setTimeout(() => setMemoryState('idle'), 1800)
+          }}
+        />
+      ) : null}
     </div>
   )
 }
@@ -635,11 +692,7 @@ function messageClipboardText(
   return parts.join('\n\n')
 }
 
-function MessageAttachmentChip({
-  attachment
-}: {
-  attachment: ChatAttachmentView
-}): JSX.Element {
+function MessageAttachmentChip({ attachment }: { attachment: ChatAttachmentView }): JSX.Element {
   const [opening, setOpening] = useState(false)
   const [error, setError] = useState('')
 
@@ -671,9 +724,7 @@ function MessageAttachmentChip({
       >
         {attachment.kind === 'image' ? <ImageIcon /> : <FileIcon />}
         <span className="chat-message-attachment-name">{attachment.name}</span>
-        {attachment.truncated ? (
-          <span className="chat-message-attachment-meta">已截断</span>
-        ) : null}
+        {attachment.truncated ? <span className="chat-message-attachment-meta">已截断</span> : null}
       </button>
       {error ? (
         <span className="chat-message-attachment-status" role="status">
@@ -779,11 +830,7 @@ function Composer(): JSX.Element {
             {attachments.map((attachment) => (
               <div className="composer-attachment" key={attachment.id}>
                 {attachment.kind === 'image' && attachment.previewUrl ? (
-                  <img
-                    className="composer-attachment-thumb"
-                    src={attachment.previewUrl}
-                    alt=""
-                  />
+                  <img className="composer-attachment-thumb" src={attachment.previewUrl} alt="" />
                 ) : (
                   <FileIcon />
                 )}
@@ -856,11 +903,7 @@ function Composer(): JSX.Element {
           </button>
           <ModelSelect />
           {isStreaming ? (
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => void stopGeneration()}
-            >
+            <button type="button" className="btn-ghost" onClick={() => void stopGeneration()}>
               <StopIcon />
               停止
             </button>

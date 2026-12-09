@@ -35,7 +35,10 @@ function modelReturning(text: string): BaseChatModel {
   } as unknown as BaseChatModel
 }
 
-function fillConversation(count: number, chars = 200): { conversationId: string; messages: ChatMessage[] } {
+function fillConversation(
+  count: number,
+  chars = 200
+): { conversationId: string; messages: ChatMessage[] } {
   const conversation = store.createConversation()
   const messages: ChatMessage[] = []
   for (let index = 0; index < count; index++) {
@@ -125,7 +128,9 @@ describe('ContextService', () => {
 
     const prepared = await service.prepare(input)
     expect(prepared.compacted).toBe(false)
-    expect(prepared.history.map((message) => message.id)).toEqual(messages.map((message) => message.id))
+    expect(prepared.history.map((message) => message.id)).toEqual(
+      messages.map((message) => message.id)
+    )
     expect(called).toBe(0)
   })
 
@@ -145,7 +150,9 @@ describe('ContextService', () => {
       conversationId,
       store.latestCheckpoint(conversationId)?.coveredMessageId ?? null
     )
-    expect(after.map((message) => message.id)).toEqual(prepared.history.map((message) => message.id))
+    expect(after.map((message) => message.id)).toEqual(
+      prepared.history.map((message) => message.id)
+    )
   })
 
   it('摘要没有变小视为失败，自动压缩退回裁剪', async () => {
@@ -175,6 +182,32 @@ describe('ContextService', () => {
     const result = await service.compact(baseInput(conversationId, 8_000))
     expect(result.compacted).toBe(false)
     expect(result.message).toContain('无需压缩')
+  })
+
+  it('手动压缩不受自动阈值限制，按自适应保留量压缩较早消息', async () => {
+    const { conversationId, messages } = fillConversation(20, 200)
+    const result = await service.compact({
+      ...baseInput(conversationId, 128_000),
+      manual: true
+    })
+
+    expect(result.compacted).toBe(true)
+    expect(result.coveredMessages).toBeGreaterThan(0)
+    const checkpoint = store.latestCheckpoint(conversationId)
+    expect(checkpoint).not.toBeNull()
+    const after = store.listMessagesAfter(conversationId, checkpoint?.coveredMessageId ?? null)
+    expect(after.length).toBeLessThan(messages.length)
+  })
+
+  it('手动压缩在历史太短时给出明确提示', async () => {
+    const { conversationId } = fillConversation(4, 20)
+    const result = await service.compact({
+      ...baseInput(conversationId, 128_000),
+      manual: true
+    })
+
+    expect(result.compacted).toBe(false)
+    expect(result.message).toContain('对话还短')
   })
 
   it('手动压缩失败会抛出可读错误', async () => {

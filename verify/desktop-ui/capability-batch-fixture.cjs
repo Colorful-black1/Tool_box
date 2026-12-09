@@ -146,4 +146,61 @@ module.exports = (fixture) => {
     }),
     restore: async () => null
   }
+  const migrationCalls = {
+    exports: [],
+    inspects: [],
+    imports: []
+  }
+  const migrationCounts = () => ({
+    passwords: { created: 1, updated: 0, skipped: 0, failed: 0 },
+    notes: { created: 1, updated: 1, skipped: 0, failed: 0 },
+    todos: { created: 1, updated: 1, skipped: 0, failed: 0 },
+    knowledge: { created: 1, updated: 0, skipped: 1, failed: 0 },
+    commands: { created: 1, updated: 0, skipped: 1, failed: 0 },
+    memory: { created: 1, updated: 1, skipped: 0, failed: 0 }
+  })
+  fixture.toolbox.migration = {
+    exportBundle: async (input) => {
+      migrationCalls.exports.push(structuredClone(input))
+      return {
+        path: 'C:/Users/合成用户/Documents/Tool_box-迁移包-合成.tbxm',
+        bytes: 4096,
+        warnings: ['资料库有 1 篇原始文件缺失，迁移包只包含可搜索内容']
+      }
+    },
+    chooseBundle: async () => ({
+      token: 'migration-fixture',
+      fileName: 'Tool_box-迁移包-合成.tbxm',
+      bytes: 4096
+    }),
+    inspect: async (input) => {
+      migrationCalls.inspects.push(structuredClone(input))
+      return {
+        fileName: 'Tool_box-迁移包-合成.tbxm',
+        bytes: 4096,
+        formatVersion: 1,
+        appVersion: '0.3.0',
+        schemaVersion: 9,
+        createdAtMs: Date.now(),
+        categories: ['passwords', 'notes', 'todos', 'knowledge', 'commands', 'memory'],
+        counts: migrationCounts(),
+        missingSourceFiles: 1,
+        warnings: ['资料库有 1 篇原始文件缺失；导入后仍可搜索，但重建索引需要重新导入原文件。']
+      }
+    },
+    importBundle: async (input) => {
+      migrationCalls.imports.push(structuredClone(input))
+      return {
+        fileName: 'Tool_box-迁移包-合成.tbxm',
+        safetySnapshotPath:
+          'C:/Users/合成用户/AppData/Local/Tool_box/backups/before-migration-合成',
+        counts: migrationCounts(),
+        warnings: [],
+        completedAtMs: Date.now()
+      }
+    }
+  }
+  fixture.controls.migrationExports = () => structuredClone(migrationCalls.exports)
+  fixture.controls.migrationInspects = () => structuredClone(migrationCalls.inspects)
+  fixture.controls.migrationImports = () => structuredClone(migrationCalls.imports)
 }

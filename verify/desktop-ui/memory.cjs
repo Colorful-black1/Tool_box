@@ -10,6 +10,19 @@ module.exports = async function verifyMemory({ page, check, capture }) {
   await card.scrollIntoViewIfNeeded()
   await card.locator('h2.sec-title').filter({ hasText: 'AI 记忆' }).waitFor({ state: 'attached' })
 
+  await check('默认只显示生效记忆，待确认项单独提示', async () => {
+    await page.getByText('共 2 条 · 置顶 1 条 · 待确认 1 条', { exact: true }).waitFor()
+    await page.getByText('不要自动提交', { exact: true }).waitFor()
+    await page.getByText('回答先给结论', { exact: true }).waitFor()
+    assert.equal(await page.getByText('每周整理待办', { exact: true }).count(), 0)
+    await page.getByRole('button', { name: '待确认 1 条', exact: true }).waitFor()
+    await capture('settings-memory-active-default')
+  })
+
+  // 后续用例覆盖审核、归档与删除，切回全部状态再继续。
+  await page.getByRole('button', { name: '按记忆状态筛选' }).click()
+  await page.getByRole('option', { name: '全部状态', exact: true }).click()
+
   await check('AI 记忆卡片展示已有记忆、候选与置顶统计', async () => {
     await page.getByText('共 3 条 · 置顶 1 条 · 待确认 1 条', { exact: true }).waitFor()
     await page.getByText('不要自动提交', { exact: true }).waitFor()
@@ -80,13 +93,9 @@ module.exports = async function verifyMemory({ page, check, capture }) {
     assert.equal(titles.includes('发布前先跑检查'), false)
   })
 
-  await check('自动学习可独立开关', async () => {
-    const auto = page.getByRole('switch', { name: '自动提取候选记忆' })
-    assert.equal(await auto.getAttribute('aria-checked'), 'true')
-    await auto.click()
-    await page.getByRole('switch', { name: '自动提取候选记忆', checked: false }).waitFor()
-    await auto.click()
-    await page.getByRole('switch', { name: '自动提取候选记忆', checked: true }).waitFor()
+  await check('自动提取已停用，只保留显式保存', async () => {
+    assert.equal(await page.getByRole('switch', { name: '自动提取候选记忆' }).count(), 0)
+    await page.getByText('普通对话不会自动写入', { exact: false }).waitFor()
   })
 
   await check('导出与导入入口可用', async () => {
@@ -114,6 +123,36 @@ module.exports = async function verifyMemory({ page, check, capture }) {
     assert.equal(await toggle.getAttribute('aria-checked'), 'true')
   })
 
+  await check('消息操作「记住这条」保存为长期记忆', async () => {
+    await page.getByRole('button', { name: '对话', exact: true }).click()
+    const row = page.locator('.message-row').filter({ hasText: '消息 0' }).first()
+    await row.scrollIntoViewIfNeeded()
+    await row.getByRole('button', { name: '记住这条', exact: true }).click()
+
+    const dialog = page.getByRole('dialog', { name: '记住这条', exact: true })
+    await dialog.waitFor()
+    await dialog.getByLabel('标题 · TITLE', { exact: true }).fill('验证显式记忆')
+    await dialog.getByLabel('标签 · TAGS', { exact: true }).fill('验收')
+    await dialog.getByRole('button', { name: '保存记忆', exact: true }).click()
+    await page.getByText('已记住「验证显式记忆」', { exact: true }).waitFor()
+    await dialog.waitFor({ state: 'detached' })
+
+    await openSettings(page, 'AI 记忆')
+    await page.getByText('验证显式记忆', { exact: true }).waitFor()
+    await capture('settings-memory-explicit-save')
+  })
+
+  await check('1024 窄窗记忆工具栏与待确认入口不横向溢出', async () => {
+    await page.setViewportSize({ width: 1024, height: 820 })
+    await page.locator('section[aria-label="AI 记忆"]').waitFor()
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    )
+    assert.ok(overflow <= 1, `记忆页横向溢出 ${overflow}px`)
+    await capture('settings-memory-1024')
+    await page.setViewportSize({ width: 1280, height: 820 })
+  })
+
   await check('纸白主题下记忆编辑器跟随主题，不再出现黑色块', async () => {
     await openSettings(page, '外观与主题')
     await page.getByRole('button', { name: '晨光纸白', exact: true }).click()
@@ -123,10 +162,12 @@ module.exports = async function verifyMemory({ page, check, capture }) {
 
     const editor = page.locator('.memory-editor')
     await editor.waitFor()
-    const background = await editor.evaluate(
-      (element) => getComputedStyle(element).backgroundColor
-    )
-    const channels = background.match(/[\d.]+/g)?.slice(0, 3).map(Number) ?? []
+    const background = await editor.evaluate((element) => getComputedStyle(element).backgroundColor)
+    const channels =
+      background
+        .match(/[\d.]+/g)
+        ?.slice(0, 3)
+        .map(Number) ?? []
     assert.equal(channels.length, 3, `无法解析编辑器背景: ${background}`)
     assert.ok(
       channels.reduce((sum, value) => sum + value, 0) / 3 > 180,

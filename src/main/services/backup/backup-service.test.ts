@@ -88,13 +88,20 @@ describe('本机快照', () => {
     expect(readFileSync(join(data, 'toolbox.db'))).toEqual(before)
   })
   it('WAL 一致性快照含受管资源与清单，独立数据库可读，不覆盖已有快照', async () => {
-    const { documents, store, service } = await setup()
+    const { data, documents, store, service } = await setup()
     try {
+      await mkdir(join(data, 'kb-sources', 'doc-a'), { recursive: true })
+      await writeFile(join(data, 'kb-sources', 'doc-a', 'source.md'), 'kb-source')
       const first = await service.export(documents)
       const manifest = await service.validate(first.path)
       expect(manifest).toMatchObject({ version: 1, schemaVersion: 9, localOnly: true })
       expect(manifest.files.map((file) => file.path)).toEqual(
-        expect.arrayContaining(['toolbox.db', 'password-master-key.json', 'covers/cover.txt'])
+        expect.arrayContaining([
+          'toolbox.db',
+          'password-master-key.json',
+          'covers/cover.txt',
+          'kb-sources/doc-a/source.md'
+        ])
       )
       expect(ToolboxStore.inspectSnapshot(join(first.path, 'toolbox.db'))).toBe(9)
       const separate = new ToolboxStore(join(first.path, 'toolbox.db'), box)
@@ -149,8 +156,23 @@ describe('本机快照', () => {
       store.close()
     }
   })
+  it('迁移前置快照写入应用数据目录，并包含资料原始文件', async () => {
+    const { data, store, service } = await setup()
+    try {
+      await mkdir(join(data, 'kb-sources', 'doc-b'), { recursive: true })
+      await writeFile(join(data, 'kb-sources', 'doc-b', 'source.md'), 'kbdoc')
+      const path = await service.createSafetySnapshot()
+      expect(path.startsWith(join(data, 'backups'))).toBe(true)
+      expect(existsSync(join(path, 'manifest.json'))).toBe(true)
+      expect(readFileSync(join(path, 'kb-sources', 'doc-b', 'source.md'), 'utf8')).toBe('kbdoc')
+    } finally {
+      store.close()
+    }
+  })
   it('恢复先产生当前快照，再关闭连接安装，重新打开恢复原有数据', async () => {
     const { data, documents, store, service } = await setup()
+    await mkdir(join(data, 'kb-sources', 'doc'), { recursive: true })
+    await writeFile(join(data, 'kb-sources', 'doc', 'source.md'), 'kb-source')
     const snapshot = await service.export(documents)
     store.saveNote({ title: '后来新增', content: '恢复前要保住' })
     await writeFile(join(data, 'covers', 'new.txt'), 'new-cover')
@@ -170,6 +192,7 @@ describe('本机快照', () => {
       expect(restored.listNotes().map((note) => note.title)).toEqual(['原笔记'])
       expect(safety.listNotes()).toHaveLength(2)
       expect(existsSync(join(data, 'covers', 'new.txt'))).toBe(false)
+      expect(existsSync(join(data, 'kb-sources', 'doc', 'source.md'))).toBe(true)
       expect(await readFile(join(data, 'password-master-key.json'), 'utf8')).toBe(
         'synthetic-key-file'
       )

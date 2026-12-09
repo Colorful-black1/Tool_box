@@ -34,6 +34,8 @@ const RELEVANT_BODY_CHARS = 160
 
 /** episodic 默认保留 90 天；到期自动归档，不物理删除。 */
 const EPISODIC_TTL_MS = 90 * 24 * 60 * 60 * 1000
+/** 自动候选长期未处理就归档；自动提取已停用，这里主要清理旧数据和未来候选。 */
+const PENDING_TTL_MS = 14 * 24 * 60 * 60 * 1000
 
 /** 自动候选的最大置信度：未审核内容不高于用户显式保存。 */
 const CANDIDATE_MAX_CONFIDENCE = 0.8
@@ -103,14 +105,13 @@ export class MemoryService {
     return this.store.configGet()?.memoryEnabled !== false
   }
 
-  /** 自动候选默认开启；关闭或总开关关闭时不触发提取。 */
-  isAutoLearnEnabled(): boolean {
-    return this.isEnabled() && this.store.configGet()?.memoryAutoLearn !== false
-  }
-
-  /** 到期事件在读取 / 注入前归档；返回本次归档条数，便于测试。 */
+  /** 到期事件与过期待确认项在读取 / 注入前归档；返回本次归档条数，便于测试。 */
   archiveExpired(): number {
-    return this.store.archiveExpiredMemories(Date.now())
+    const now = Date.now()
+    return (
+      this.store.archiveExpiredMemories(now) +
+      this.store.archiveStalePendingMemories(now - PENDING_TTL_MS)
+    )
   }
 
   list(query: MemoryQuery = {}): MemoryListResult {
@@ -187,12 +188,14 @@ export class MemoryService {
   /**
    * 自动候选写入：只创建 pending，绝不静默生效。
    *
+   * 自动提取链路已在 AiGateway 中停用；这里保留能力，供后续显式触发
+   * 或旧数据兼容使用。当前长期记忆只通过 save / 记忆工具写入。
+   *
    * - 同标题已拒绝：不再重复提议；
    * - 同标题已生效 / 待确认：跳过，避免候选箱被重复项刷屏；
    * - 同标题不同内容且已有生效项：保留 pending，批准时再归档旧版本。
    */
   saveCandidates(conversationId: string, candidates: MemoryCandidate[]): MemoryItemView[] {
-    if (!this.isAutoLearnEnabled()) return []
     const saved: MemoryItemView[] = []
     for (const raw of candidates.slice(0, 3)) {
       let draft: NormalizedMemoryDraft
@@ -273,6 +276,15 @@ export class MemoryService {
    * 非法条目跳过，不因一条坏数据拒绝整个文件；导入不写来源会话 id。
    */
   import(text: string): MemoryImportResult {
+    return this.merge(text, true)
+  }
+
+  /** 迁移预览：与导入同一套合并规则，只统计不写库。 */
+  preview(text: string): MemoryImportResult {
+    return this.merge(text, false)
+  }
+
+  private merge(text: string, write: boolean): MemoryImportResult {
     const parsed = parseMemoryExport(text)
     const seen = new Set<string>()
     let imported = 0
@@ -313,12 +325,14 @@ export class MemoryService {
       }
       const existing = this.store.findMemoryByTitle(draft.kind, draft.title)
       if (existing) {
-        if (status === 'active')
-          this.store.archiveMemoryConflicts(existing.id, draft.kind, draft.title)
-        this.store.updateMemoryItem(existing.id, payload)
+        if (write) {
+          if (status === 'active')
+            this.store.archiveMemoryConflicts(existing.id, draft.kind, draft.title)
+          this.store.updateMemoryItem(existing.id, payload)
+        }
         updated += 1
       } else {
-        this.store.insertMemoryItem(payload)
+        if (write) this.store.insertMemoryItem(payload)
         imported += 1
       }
     }

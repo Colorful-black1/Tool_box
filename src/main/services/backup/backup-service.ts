@@ -12,13 +12,15 @@ import {
 import { copyFile, lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { BackupManifest, BackupResult } from '../../../shared/backup'
+import { KB_SOURCES_DIR } from '../../../shared/constants'
 
 const ROOTS = [
   'toolbox.db',
   'covers',
   'backgrounds',
   'ai-settings.json',
-  'password-master-key.json'
+  'password-master-key.json',
+  KB_SOURCES_DIR
 ] as const
 const MAX_FILES = 100_000
 const MAX_MANIFEST_BYTES = 32 * 1024 * 1024
@@ -62,6 +64,21 @@ export class BackupService {
       await this.writeSnapshot(target)
       console.info('[Backup] 本机快照导出完成')
       return { path: target, restartRequired: false }
+    })
+  }
+
+  /** 跨机迁移前生成本机安全快照，只写应用数据目录，不经过用户选择。 */
+  async createSafetySnapshot(): Promise<string> {
+    return this.exclusive(async () => {
+      const target = join(
+        this.userData,
+        'backups',
+        `before-migration-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`
+      )
+      await mkdir(dirname(target), { recursive: true })
+      await this.writeSnapshot(target)
+      console.info('[Backup] 迁移前置快照完成')
+      return target
     })
   }
 
@@ -157,7 +174,7 @@ export class BackupService {
   private async copyAssets(source: string, destination: string): Promise<void> {
     for (const name of ROOTS.slice(1)) {
       const path = join(source, name)
-      if (name === 'covers' || name === 'backgrounds') {
+      if (name === 'covers' || name === 'backgrounds' || name === KB_SOURCES_DIR) {
         await mkdir(join(destination, name))
         if (existsSync(path)) await this.copyTree(path, join(destination, name), { count: 0 }, 0)
       } else if (existsSync(path)) {
@@ -265,15 +282,18 @@ function isAllowedPath(path: string, directory: boolean): boolean {
     return (
       path === 'covers' ||
       path === 'backgrounds' ||
+      path === KB_SOURCES_DIR ||
       path.startsWith('covers/') ||
-      path.startsWith('backgrounds/')
+      path.startsWith('backgrounds/') ||
+      path.startsWith(`${KB_SOURCES_DIR}/`)
     )
   return (
     path === 'toolbox.db' ||
     path === 'ai-settings.json' ||
     path === 'password-master-key.json' ||
     path.startsWith('covers/') ||
-    path.startsWith('backgrounds/')
+    path.startsWith('backgrounds/') ||
+    path.startsWith(`${KB_SOURCES_DIR}/`)
   )
 }
 

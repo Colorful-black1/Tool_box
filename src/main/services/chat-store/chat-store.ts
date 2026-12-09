@@ -6,6 +6,7 @@ import Database from 'better-sqlite3'
 
 import { COVERS_DIR, DEFAULT_CONVERSATION_TITLE } from '../../../shared/constants'
 import { isKbDocumentStatus } from '../../../shared/knowledge-base'
+import type { MigrationCategoryCounts, MigrationPasswordRecord } from '../../../shared/migration'
 import {
   buildMatchExpression,
   isSingleCjkChar,
@@ -384,6 +385,21 @@ export interface KbChunkEmbeddingInput {
   dim: number
 }
 
+/** 跨机迁移只读视图：带数据库中的原始路径与内容哈希，便于导出原始文件。 */
+export interface KbMigrationDocumentInput extends KbDocumentInput {
+  status: KbDocumentStatus
+  chunkCount: number
+  error: string
+}
+
+/** 跨机迁移分块视图：含正文、FTS tokens 与可选向量。 */
+export interface KbMigrationChunkInput extends KbChunkInput {
+  documentId: string
+  embedding: Buffer | null
+  embeddingModel: string
+  embeddingDim: number
+}
+
 /** 语义检索的向量索引行：元数据 + BLOB，正文按命中再取。 */
 export interface KbVectorIndexRow {
   chunk_id: string
@@ -410,6 +426,7 @@ export interface KbVectorIndexRow {
  * - v9 AI 对话附件：只保存本机源文件路径与元数据
  */
 export class ToolboxStore {
+  static readonly schemaVersion = SCHEMA_VERSION
   private readonly db: Database.Database
   /** 封面目录：与数据库文件同级，因此可由 dbPath 直接推导 */
   private readonly coversDir: string
@@ -979,11 +996,7 @@ export class ToolboxStore {
   }
 
   /** 同类型 + 同标题的最近一条记忆；候选去重与冲突检查用。 */
-  findMemoryByTitle(
-    kind: MemoryKind,
-    title: string,
-    status?: MemoryStatus
-  ): MemoryItemView | null {
+  findMemoryByTitle(kind: MemoryKind, title: string, status?: MemoryStatus): MemoryItemView | null {
     const row = this.db
       .prepare(
         `SELECT id, kind, title, body, tags, scope, confidence, status, pinned,
@@ -1021,7 +1034,19 @@ export class ToolboxStore {
     return result.changes
   }
 
-  /** 自动候选提取的轮次门槛：统计指定角色的消息条数。 */
+  /** 长期未处理的自动候选归档，避免待确认箱无限增长。 */
+  archiveStalePendingMemories(cutoff: number): number {
+    const result = this.db
+      .prepare(
+        `UPDATE memory_items
+         SET status = 'archived', updated_at_ms = ?
+         WHERE status = 'pending' AND updated_at_ms <= ?`
+      )
+      .run(Date.now(), cutoff)
+    return result.changes
+  }
+
+  /** 统计指定角色的消息条数；供对话与调试查询使用。 */
   countMessages(conversationId: string, role: ChatRole): number {
     this.requireConversation(conversationId)
     const row = this.db
@@ -1094,16 +1119,7 @@ export class ToolboxStore {
          ORDER BY pinned DESC, updated_at_ms DESC
          LIMIT ?`
       )
-      .all(
-        Date.now(),
-        kind,
-        kind,
-        tagPattern,
-        tagPattern,
-        like,
-        like,
-        input.limit
-      ) as MemoryRow[]
+      .all(Date.now(), kind, kind, tagPattern, tagPattern, like, like, input.limit) as MemoryRow[]
     return rows.map(toMemoryItem)
   }
 
@@ -1571,6 +1587,113 @@ export class ToolboxStore {
     return imported
   }
 
+  /** 跨机迁移合并：默认只新增，开启覆盖时按源端较新的更新时间更新已有条目。 */
+  migrationImportPasswords(
+    entries: MigrationPasswordRecord[],
+    overwrite: boolean
+  ): MigrationCategoryCounts {
+    const counts: MigrationCategoryCounts = { created: 0, updated: 0, skipped: 0, failed: 0 }
+    const rows = this.db
+      .prepare(
+        `SELECT id, title, secret, is_favorite, created_at_ms, updated_at_ms
+         FROM password_entries`
+      )
+      .all() as Array<{
+      id: string
+      title: string
+      secret: string
+      is_favorite: number
+      created_at_ms: number
+      updated_at_ms: number
+    }>
+    const byId = new Map<string, { updatedAtMs: number }>()
+    const byKey = new Map<string, { id: string; updatedAtMs: number }>()
+    for (const row of rows) {
+      byId.set(row.id, { updatedAtMs: row.updated_at_ms })
+      try {
+        const secret = this.secretBox.decrypt(row.secret)
+        if (secret.account)
+          byKey.set(`${row.title}\u0000${secret.account}`, {
+            id: row.id,
+            updatedAtMs: row.updated_at_ms
+          })
+      } catch {
+        // 已损坏的旧条目无法参与同名账号匹配，只能按 ID 判断。
+      }
+    }
+    const insert = this.db.prepare(
+      `INSERT INTO password_entries
+        (id, title, url, secret, first_letter, is_favorite, created_at_ms, updated_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    const update = this.db.prepare(
+      `UPDATE password_entries
+       SET title = ?, url = ?, secret = ?, first_letter = ?, is_favorite = ?, updated_at_ms = ?
+       WHERE id = ?`
+    )
+    const seen = new Set<string>()
+    this.db.transaction(() => {
+      for (const entry of entries) {
+        if (seen.has(entry.id)) {
+          counts.skipped += 1
+          continue
+        }
+        seen.add(entry.id)
+        const title = normalizeTitle(entry.title, '')
+        if (!title || title === '未命名') {
+          counts.failed += 1
+          continue
+        }
+        const account = entry.account.trim()
+        const existingId = byId.has(entry.id)
+          ? entry.id
+          : account
+            ? byKey.get(`${title}\u0000${account}`)?.id
+            : undefined
+        if (existingId) {
+          const existingUpdated = byId.get(existingId)?.updatedAtMs ?? 0
+          if (!overwrite || entry.updatedAtMs <= existingUpdated) {
+            counts.skipped += 1
+            continue
+          }
+          const secret = this.secretBox.encrypt({
+            account,
+            password: entry.password,
+            remark: entry.remark
+          })
+          update.run(
+            title,
+            entry.url.trim(),
+            secret,
+            firstLetterOf(title),
+            entry.isFavorite ? 1 : 0,
+            entry.updatedAtMs,
+            existingId
+          )
+          counts.updated += 1
+          continue
+        }
+        const secret = this.secretBox.encrypt({
+          account,
+          password: entry.password,
+          remark: entry.remark
+        })
+        insert.run(
+          entry.id,
+          title,
+          entry.url.trim(),
+          secret,
+          firstLetterOf(title),
+          entry.isFavorite ? 1 : 0,
+          entry.createdAtMs,
+          entry.updatedAtMs
+        )
+        counts.created += 1
+      }
+    })()
+    return counts
+  }
+
   /** 已存在同名同账号的条目集合，用于导入预览标记「已存在」 */
   duplicateKeys(): Set<string> {
     const rows = this.db.prepare(`SELECT title, secret FROM password_entries`).all() as Array<{
@@ -1685,6 +1808,43 @@ export class ToolboxStore {
     if (result.changes === 0) throw new Error('笔记不存在')
   }
 
+  /** 跨机迁移合并：同 ID 只让源端较新的记录覆盖，时间戳保持来源值。 */
+  migrationImportNotes(notes: NoteView[]): MigrationCategoryCounts {
+    const counts: MigrationCategoryCounts = { created: 0, updated: 0, skipped: 0, failed: 0 }
+    const select = this.db.prepare(`SELECT created_at_ms, updated_at_ms FROM notes WHERE id = ?`)
+    const insert = this.db.prepare(
+      `INSERT INTO notes (id, title, content, created_at_ms, updated_at_ms)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    const update = this.db.prepare(
+      `UPDATE notes SET title = ?, content = ?, updated_at_ms = ? WHERE id = ?`
+    )
+    const seen = new Set<string>()
+    this.db.transaction(() => {
+      for (const note of notes) {
+        if (seen.has(note.id)) {
+          counts.skipped += 1
+          continue
+        }
+        seen.add(note.id)
+        const existing = select.get(note.id) as
+          { created_at_ms: number; updated_at_ms: number } | undefined
+        if (existing) {
+          if (note.updatedAtMs <= existing.updated_at_ms) {
+            counts.skipped += 1
+            continue
+          }
+          update.run(note.title, note.content, note.updatedAtMs, note.id)
+          counts.updated += 1
+          continue
+        }
+        insert.run(note.id, note.title, note.content, note.createdAtMs, note.updatedAtMs)
+        counts.created += 1
+      }
+    })()
+    return counts
+  }
+
   // ==================== 待办 ====================
 
   listTodos(query: TodoQuery): { items: TodoView[]; total: number } {
@@ -1783,6 +1943,86 @@ export class ToolboxStore {
       .prepare('UPDATE todos SET archived_at_ms = ?, updated_at_ms = ? WHERE id = ?')
       .run(archived ? now : null, now, id)
     if (!result.changes) throw new Error('待办不存在，请刷新列表')
+  }
+
+  /** 迁移导入读取全部待办，不受列表分页与当前筛选影响。 */
+  migrationListTodos(): TodoView[] {
+    const rows = this.db
+      .prepare('SELECT * FROM todos ORDER BY created_at_ms ASC, id ASC')
+      .all() as TodoRow[]
+    return rows.map(toTodo)
+  }
+
+  /** 增量合并待办；源端较新的记录覆盖，过去的提醒时间按已通知处理。 */
+  migrationImportTodos(todos: TodoView[]): MigrationCategoryCounts {
+    const counts: MigrationCategoryCounts = { created: 0, updated: 0, skipped: 0, failed: 0 }
+    const now = Date.now()
+    const select = this.db.prepare('SELECT updated_at_ms FROM todos WHERE id = ?')
+    const insert = this.db.prepare(
+      `INSERT INTO todos
+        (id, title, details, priority, start_at_ms, due_at_ms, remind,
+         completed_at_ms, archived_at_ms, start_notified_for_ms, due_notified_for_ms,
+         created_at_ms, updated_at_ms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    const update = this.db.prepare(
+      `UPDATE todos SET title = ?, details = ?, priority = ?, start_at_ms = ?, due_at_ms = ?,
+        remind = ?, completed_at_ms = ?, archived_at_ms = ?, start_notified_for_ms = ?,
+        due_notified_for_ms = ?, updated_at_ms = ? WHERE id = ?`
+    )
+    const seen = new Set<string>()
+    this.db.transaction(() => {
+      for (const todo of todos) {
+        if (seen.has(todo.id)) {
+          counts.skipped += 1
+          continue
+        }
+        seen.add(todo.id)
+        const existing = select.get(todo.id) as { updated_at_ms: number } | undefined
+        if (existing && todo.updatedAtMs <= existing.updated_at_ms) {
+          counts.skipped += 1
+          continue
+        }
+        const startNotified =
+          todo.remind && todo.startAtMs !== null && todo.startAtMs <= now ? now : null
+        const dueNotified = todo.remind && todo.dueAtMs !== null && todo.dueAtMs <= now ? now : null
+        if (existing) {
+          update.run(
+            todo.title,
+            todo.details,
+            todo.priority,
+            todo.startAtMs,
+            todo.dueAtMs,
+            todo.remind ? 1 : 0,
+            todo.completedAtMs,
+            todo.archivedAtMs,
+            startNotified,
+            dueNotified,
+            todo.updatedAtMs,
+            todo.id
+          )
+          counts.updated += 1
+          continue
+        }
+        insert.run(
+          todo.id,
+          todo.title,
+          todo.details,
+          todo.priority,
+          todo.startAtMs,
+          todo.dueAtMs,
+          todo.remind ? 1 : 0,
+          todo.completedAtMs,
+          todo.archivedAtMs,
+          startNotified,
+          dueNotified,
+          todo.createdAtMs,
+          todo.updatedAtMs
+        )
+        counts.created += 1
+      }
+    })()
+    return counts
   }
 
   pendingTodoReminders(now: number): TodoReminder[] {
@@ -2059,6 +2299,132 @@ export class ToolboxStore {
     )
     this.db.transaction(() => {
       for (const row of rows) update.run(row.embedding, row.model, row.dim, row.id)
+    })()
+  }
+
+  /** 迁移导出读取全部资料，包含原始路径、哈希与向量，供主进程打包。 */
+  migrationListKbDocuments(): KbMigrationDocumentInput[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, title, category, source_path, file_size, sha256, status, chunk_count,
+                error, created_at_ms, updated_at_ms
+         FROM kb_documents ORDER BY created_at_ms ASC, id ASC`
+      )
+      .all() as Array<{
+      id: string
+      title: string
+      category: string
+      source_path: string
+      file_size: number
+      sha256: string
+      status: string
+      chunk_count: number
+      error: string
+      created_at_ms: number
+      updated_at_ms: number
+    }>
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      category: row.category,
+      sourcePath: row.source_path,
+      fileSize: row.file_size,
+      sha256: row.sha256,
+      status: isKbDocumentStatus(row.status) ? row.status : 'failed',
+      chunkCount: row.chunk_count,
+      error: row.error,
+      createdAtMs: row.created_at_ms,
+      updatedAtMs: row.updated_at_ms
+    }))
+  }
+
+  /** 迁移导出读取全部块；向量以 BLOB 返回，打包层再转 base64。 */
+  migrationListKbChunks(): KbMigrationChunkInput[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id, document_id, ordinal, heading, content, start_offset, char_count, tokens,
+                embedding, embedding_model, embedding_dim
+         FROM kb_chunks ORDER BY document_id, ordinal`
+      )
+      .all() as Array<{
+      id: string
+      document_id: string
+      ordinal: number
+      heading: string
+      content: string
+      start_offset: number
+      char_count: number
+      tokens: string
+      embedding: Buffer | null
+      embedding_model: string
+      embedding_dim: number
+    }>
+    return rows.map((row) => ({
+      id: row.id,
+      documentId: row.document_id,
+      ordinal: row.ordinal,
+      heading: row.heading,
+      content: row.content,
+      startOffset: row.start_offset,
+      charCount: row.char_count,
+      tokens: row.tokens,
+      embedding: row.embedding ? Buffer.from(row.embedding) : null,
+      embeddingModel: row.embedding_model,
+      embeddingDim: row.embedding_dim
+    }))
+  }
+
+  /** 迁移导入单篇资料：文档、分块、FTS 与向量一次事务落库。 */
+  migrationImportKbDocument(
+    document: KbMigrationDocumentInput,
+    chunks: KbMigrationChunkInput[]
+  ): void {
+    this.db.transaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO kb_documents
+            (id, title, category, source_path, file_size, sha256, status, chunk_count, error,
+             created_at_ms, updated_at_ms)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          document.id,
+          document.title,
+          document.category,
+          document.sourcePath,
+          document.fileSize,
+          document.sha256,
+          document.status,
+          chunks.length,
+          document.error,
+          document.createdAtMs,
+          document.updatedAtMs
+        )
+      const insertChunk = this.db.prepare(
+        `INSERT INTO kb_chunks
+          (id, document_id, ordinal, heading, content, start_offset, char_count, tokens,
+           embedding, embedding_model, embedding_dim)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      const insertFts = this.db.prepare(
+        'INSERT INTO kb_chunks_fts (chunk_id, tokens, heading) VALUES (?, ?, ?)'
+      )
+      for (const chunk of chunks) {
+        insertChunk.run(
+          chunk.id,
+          document.id,
+          chunk.ordinal,
+          chunk.heading,
+          chunk.content,
+          chunk.startOffset,
+          chunk.charCount,
+          chunk.tokens,
+          chunk.embedding,
+          chunk.embeddingModel,
+          chunk.embeddingDim
+        )
+        insertFts.run(chunk.id, chunk.tokens, chunk.heading)
+      }
     })()
   }
 
@@ -2549,9 +2915,12 @@ export class ToolboxStore {
   }
 
   private rebuildMemorySearch(): void {
-    const rows = this.db
-      .prepare('SELECT id, title, body, tags FROM memory_items')
-      .all() as Array<{ id: string; title: string; body: string; tags: string }>
+    const rows = this.db.prepare('SELECT id, title, body, tags FROM memory_items').all() as Array<{
+      id: string
+      title: string
+      body: string
+      tags: string
+    }>
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM memory_items_fts').run()
       for (const row of rows) this.insertMemorySearchRow(row)
