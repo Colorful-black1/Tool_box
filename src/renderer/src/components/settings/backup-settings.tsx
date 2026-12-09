@@ -87,7 +87,7 @@ export function BackupSettings(): JSX.Element {
       ) : null}
       {result ? <p className="capability-path">{result.path}</p> : null}
       <p className="field-hint">
-        导出在文档目录内新建独立文件夹，不覆盖已有快照。恢复前自动生成当前数据快照，完成后退出应用，需手动重新打开。
+        导出会在所选文件夹内新建独立快照文件夹，不覆盖已有内容；默认打开文档目录。恢复前自动生成当前数据快照，完成后退出应用，需手动重新打开。
       </p>
     </section>
   )

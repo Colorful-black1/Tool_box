@@ -47,7 +47,6 @@ export class BackupService {
   private busy = false
   constructor(
     private readonly userData: string,
-    private readonly documents: string,
     private readonly database: BackupDatabase,
     private readonly appVersion: string,
     private readonly machineTag: string
@@ -55,7 +54,7 @@ export class BackupService {
 
   async export(parent: string): Promise<BackupResult> {
     return this.exclusive(async () => {
-      await this.requireDocumentsFolder(parent)
+      await this.requireExportDirectory(parent)
       const target = join(
         parent,
         `Tool_box-快照-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`
@@ -236,13 +235,11 @@ export class BackupService {
       throw new Error('请选择普通文件夹，不支持符号链接或联接目录')
   }
 
-  private async requireDocumentsFolder(folder: string): Promise<void> {
+  /** 导出位置由用户显式选择，只要求是普通目录且不在应用数据目录内。 */
+  private async requireExportDirectory(folder: string): Promise<void> {
     await this.requireOrdinaryDirectory(folder)
-    const documents = await realpath(this.documents)
-    if (resolve(folder) !== documents && !inside(documents, folder))
-      throw new Error('请在当前用户的文档目录内选择备份位置')
     if (inside(this.userData, folder) || resolve(folder) === resolve(this.userData))
-      throw new Error('备份位置不能位于应用数据目录内')
+      throw new Error('备份位置不能位于应用数据目录内，请选择其他文件夹')
   }
 
   private async exclusive<T>(action: () => Promise<T>): Promise<T> {

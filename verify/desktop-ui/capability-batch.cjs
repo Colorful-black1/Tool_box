@@ -1,5 +1,6 @@
 /* global window:readonly, document:readonly, innerWidth:readonly */
 const assert = require('node:assert/strict')
+const openSettings = require('./settings-nav.cjs')
 const { withDialog } = require('./dialog.cjs')
 
 module.exports = async ({ page, app, check, capture }) => {
@@ -101,7 +102,7 @@ module.exports = async ({ page, app, check, capture }) => {
     await capture('capability-duplicates-starry-1280')
   })
   await check('设置备份入口、风险提示与导出结果路径', async () => {
-    await nav('设置').click()
+    await openSettings(page, '数据与备份')
     const card = page.getByRole('region', { name: '数据与备份', exact: true })
     await card.getByRole('button', { name: '导出本机快照', exact: true }).click()
     await card
@@ -115,16 +116,37 @@ module.exports = async ({ page, app, check, capture }) => {
   })
   for (const theme of ['静夜石墨', '晨光纸白']) {
     await check(`${theme}与1024窄窗：剪贴板可关闭，无横向溢出`, async () => {
+      await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].setContentSize(1280, 820)
+      )
+      await page.waitForFunction(() => innerWidth === 1280)
+      await openSettings(page, '外观与主题')
       await page.getByRole('button', { name: theme, exact: true }).click()
+      await openSettings(page, '数据与备份')
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0].setContentSize(1024, 680)
       )
       await page.waitForFunction(() => innerWidth === 1024)
       await openClipboard()
-      assert.equal(
-        await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
-        false
-      )
+      const layout = await page.evaluate(() => {
+        const panel = document.querySelector('.capability-sheet')
+        if (panel) {
+          for (const animation of panel.getAnimations()) {
+            try {
+              animation.finish()
+            } catch {
+              // 无限循环动画无法 finish，与面板宽度无关。
+            }
+          }
+        }
+        const viewport = document.querySelector('.viewport')
+        const rect = panel?.getBoundingClientRect()
+        return {
+          panelFits: Boolean(rect && rect.left >= 0 && rect.right <= innerWidth),
+          viewportOverflow: viewport ? viewport.scrollWidth > viewport.clientWidth : false
+        }
+      })
+      assert.deepEqual(layout, { panelFits: true, viewportOverflow: false })
       await capture(`capability-clipboard-${theme === '晨光纸白' ? 'paper' : 'graphite'}-1024`)
       await page.keyboard.press('Escape')
     })

@@ -37,7 +37,6 @@ async function setup(): Promise<{
   await writeFile(join(data, 'password-master-key.json'), 'synthetic-key-file')
   const service = new BackupService(
     data,
-    documents,
     {
       backupTo: (path) => store.backupTo(path),
       inspect: ToolboxStore.inspectSnapshot,
@@ -108,10 +107,26 @@ describe('本机快照', () => {
       store.close()
     }
   })
-  it('拒绝高版本、路径穿越、重复清单、异机、篡改与文档目录之外的导出', async () => {
-    const { root, documents, store, service } = await setup()
+  it('导出目标可为文档目录外的普通目录，仍拒绝应用数据目录与链接目录', async () => {
+    const { root, data, store, service } = await setup()
     try {
-      await expect(service.export(root)).rejects.toThrow('文档目录')
+      const outside = join(root, 'outside')
+      await mkdir(outside)
+      const result = await service.export(outside)
+      expect(existsSync(join(result.path, 'manifest.json'))).toBe(true)
+      await expect(service.export(data)).rejects.toThrow('应用数据目录')
+      const target = join(root, 'target')
+      await mkdir(target)
+      const linked = join(root, 'linked')
+      await symlink(target, linked, 'junction')
+      await expect(service.export(linked)).rejects.toThrow('普通文件夹')
+    } finally {
+      store.close()
+    }
+  })
+  it('拒绝高版本、路径穿越、重复清单、异机与篡改', async () => {
+    const { documents, store, service } = await setup()
+    try {
       const result = await service.export(documents)
       const file = join(result.path, 'manifest.json')
       const original = JSON.parse(await readFile(file, 'utf8'))
@@ -192,7 +207,6 @@ describe('本机快照', () => {
       const close = vi.fn()
       const broken = new BackupService(
         data,
-        documents,
         {
           backupTo: async () => {
             throw new Error('disk-full')

@@ -18,7 +18,6 @@ export function registerBackupIpc(
     .digest('hex')
   const service = new BackupService(
     app.getPath('userData'),
-    app.getPath('documents'),
     {
       backupTo: (path) => store.backupTo(path),
       inspect: ToolboxStore.inspectSnapshot,
@@ -43,7 +42,7 @@ export function registerBackupIpc(
       const result = await dialog.showOpenDialog(owner, {
         title:
           purpose === 'export'
-            ? '选择文档目录内的备份位置（将新建独立快照文件夹）'
+            ? '选择快照保存位置（将在其中新建独立快照文件夹）'
             : '选择含 manifest.json 的本机快照文件夹',
         defaultPath: app.getPath('documents'),
         properties: ['openDirectory']
@@ -86,7 +85,7 @@ export function registerBackupIpc(
       return await service.export(folder)
     } catch (error) {
       console.warn('[Backup] 导出未完成')
-      if (error instanceof Error && /文档目录|另一项备份|普通文件夹/.test(error.message))
+      if (error instanceof Error && /另一项备份|普通文件夹|应用数据目录/.test(error.message))
         throw error
       throw new Error('快照导出未完成，请检查空间、权限和资源目录。已有文件不会被覆盖。', {
         cause: error
